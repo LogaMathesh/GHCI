@@ -6,3 +6,14 @@ runs/cache/
 *.gguf
 backend/.env
 backend/runs/cache/
+# Local secrets and caches (added for Module 2)
+.env
+.pytest_cache/
+*.py[cod]
+
+# Generated files: rebuild them, do not commit them
+/data/
+backend/data/items.contract.jsonl
+backend/data/variants.jsonl
+backend/data/validated.module1.jsonl
+backend/runs/trial.jsonl
