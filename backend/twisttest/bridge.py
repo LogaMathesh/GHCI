@@ -4,6 +4,7 @@ Temporary glue: delete it once Module 1 reads and writes the contract names.
 
   items     Module 1 items.jsonl (`id`)  ->  contract items (`item_id`, `benchmark`)
   variants  contract validated.jsonl     ->  what Module 1's runner reads (`id`, `status`)
+  trial     a few questions, ready for Module 1's runner (rule-based twists, unchecked)
 
 Neither command overwrites its input; Module 1's files are only read.
 """
@@ -12,11 +13,17 @@ from __future__ import annotations
 import argparse
 import json
 from collections import Counter
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from twisttest.twists.generate import generate, parse_specs
+from twisttest.twists.base import Item
+
 DATA = Path(__file__).resolve().parents[1] / "data"
 UNCHECKED_NOTE = "NOT CHECKED: Module 3 was not run"
+TRIAL_TWISTS = ["typos:0.10", "digits_as_words", "arabic_digits", "rename_person",
+                "spacing", "casing"]
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -70,6 +77,18 @@ def runner_variants(rows: list[dict[str, Any]],
     return converted
 
 
+def trial_files(rows: list[dict[str, Any]], limit: int,
+                seed: int = 42) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The first `limit` Module 1 items and their runner-ready variants.
+
+    Both cover the same questions, which Module 1's runner and API require.
+    """
+    chosen = rows[:limit]
+    items = [Item(**row) for row in contract_items(chosen)]
+    variants, _ = generate(items, parse_specs(TRIAL_TWISTS), seed)
+    return chosen, runner_variants([asdict(v) for v in variants], allow_unchecked=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -82,7 +101,25 @@ def main(argv: list[str] | None = None) -> int:
     variants.add_argument("--out", type=Path, default=DATA / "validated.module1.jsonl")
     variants.add_argument("--allow-unchecked", action="store_true",
                           help="trial run without Module 3; results are not reportable")
+    trial = commands.add_parser("trial", help="small matching items and variants to test with")
+    trial.add_argument("--in", dest="source", type=Path, default=DATA / "items.jsonl")
+    trial.add_argument("--limit", type=int, default=2, help="number of questions (default 2)")
+    trial.add_argument("--out-dir", type=Path, default=DATA / "trial")
     args = parser.parse_args(argv)
+    if args.command == "trial":
+        if args.limit < 1:
+            parser.error("--limit must be at least 1")
+        items_out, variants_out = args.out_dir / "items.jsonl", args.out_dir / "variants.jsonl"
+        if args.source.resolve() == items_out.resolve():
+            parser.error("--out-dir must not hold the input file")
+        items, variants = trial_files(read_jsonl(args.source), args.limit)
+        write_jsonl(items_out, items)
+        write_jsonl(variants_out, variants)
+        print(f"Wrote {len(items)} questions to {items_out}")
+        print(f"Wrote {len(variants)} variants to {variants_out}")
+        print(f"A run asks the model {len(items) + len(variants)} questions per --runs.")
+        print("WARNING: these variants are NOT checked by Module 3. Test the pipeline only.")
+        return 0
     if args.source.resolve() == args.out.resolve():
         parser.error("--out must differ from --in")
     try:

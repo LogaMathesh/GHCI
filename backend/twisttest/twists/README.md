@@ -17,3 +17,7 @@ python -m twisttest.runner.run --items data/items.jsonl --variants data/validate
 ```
 
 `generate` prints how many variants each twist wrote and skipped. A twist skips an item when it cannot apply safely or would leave the question unchanged. `typos` (default 0.1) and `spacing` (default 0.3) take a strength; at least one word or gap is always changed, and a stronger setting changes a superset of the places a weaker one does. The other twists accept only 1.0. `typos` never touches a token with a digit or a quantity word such as "three", "half" or "twice". `digits_as_words` converts every integer in a question or none. `rename_person` swaps only names on its list, within the same group so pronouns still fit. For Module 3: converted numbers are written like "one thousand two hundred" and "one hundred and five" (hyphenated tens, no commas, capitalised at the start of a sentence), so number-word normalisation must handle those forms.
+
+## Seeing results
+
+Module 1 never calls this module: they exchange files. `generate` writes the variants, Module 3 will check them, `bridge variants` renames the fields, and Module 1's runner reads that file. The FastAPI app reads only `data/validated.jsonl`, in Module 1's field names, when a run is posted with `include_variants`. For a small test, `python -m twisttest.bridge trial --limit 2` writes matching files in `data/trial/` for the runner. After a run, `python -m twisttest.preview --records runs/trial.jsonl` compares original and twisted answers per twist (counts only; Module 4 does the statistics).

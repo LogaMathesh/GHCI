@@ -63,6 +63,19 @@ def test_unchecked_variants_need_an_explicit_flag():
         bridge.runner_variants([variant(family="llm")], allow_unchecked=True)
 
 
+def test_trial_files_cover_the_same_questions(tmp_path):
+    source = tmp_path / "items.jsonl"
+    bridge.write_jsonl(source, [
+        {"id": f"gsm8k-test-{n}", "question": QUESTION, "answer": "7"} for n in range(5)
+    ])
+    bridge.main(["trial", "--in", str(source), "--limit", "2", "--out-dir", str(tmp_path / "t")])
+    items, variants = read(tmp_path / "t" / "items.jsonl"), read(tmp_path / "t" / "variants.jsonl")
+    assert [i["id"] for i in items] == ["gsm8k-test-0", "gsm8k-test-1"]
+    assert {v["item_id"] for v in variants} == {i["id"] for i in items}
+    assert all(v["status"] == "passed" and v["family"] == "safe" and v["id"] == v["variant_id"]
+               for v in variants)
+
+
 def test_bridge_refuses_to_overwrite_its_input(tmp_path):
     path = tmp_path / "items.jsonl"
     path.write_text('{"id":"a","question":"q","answer":"1"}\n', encoding="utf-8")
