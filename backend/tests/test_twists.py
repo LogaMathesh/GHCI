@@ -35,11 +35,13 @@ def numbers(text):
 
 
 def test_registry_families_and_controls():
-    assert set(REGISTRY) == {
+    rules = {n: t for n, t in REGISTRY.items() if not n.startswith("llm_")}
+    assert set(rules) == {
         "rename_person", "spacing", "casing", "typos", "digits_as_words", "arabic_digits",
     }
     assert {n for n, t in REGISTRY.items() if t.control} == {"rename_person", "spacing", "casing"}
-    assert all(t.family == "safe" and t.name == n for n, t in REGISTRY.items())
+    assert all(t.family == "safe" for t in rules.values())
+    assert all(t.name == n for n, t in REGISTRY.items())
 
 
 def test_variant_matches_the_contract():
@@ -58,7 +60,7 @@ def test_numbers_and_answer_are_preserved(name):
         assert (variant.answer, variant.answer_changed) == ("31", False)
 
 
-@pytest.mark.parametrize("name", list(REGISTRY))
+@pytest.mark.parametrize("name", [n for n in REGISTRY if not n.startswith("llm_")])
 def test_same_seed_same_variant(name):
     question = "Janet has 12 apples and eats 5 of them. How many apples remain?"
     first = apply(name, question)

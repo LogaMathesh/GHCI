@@ -15,6 +15,8 @@ backend/runs/cache/
 /data/
 backend/data/items.contract.jsonl
 backend/data/variants.jsonl
+backend/data/variants_llm.jsonl
+backend/data/llm_review.md
 backend/data/validated.module1.jsonl
 backend/runs/trial.jsonl
 backend/data/trial/
