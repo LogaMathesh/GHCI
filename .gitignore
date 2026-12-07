@@ -1,0 +1,8 @@
+24252/
+__pycache__/
+.venv/
+results/
+runs/cache/
+*.gguf
+backend/.env
+backend/runs/cache/

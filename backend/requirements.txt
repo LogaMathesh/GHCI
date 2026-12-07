@@ -1,0 +1,7 @@
+﻿pandas>=2.2,<3
+pyarrow>=18
+huggingface-hub>=0.26
+datasets>=4,<5
+openai>=1,<3
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
