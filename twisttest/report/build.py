@@ -1,4 +1,4 @@
-"""Build report.json from the saved records.
+"""Build report.json and report.html from the saved records.
 
     python -m twisttest.report.build --run-dir runs/sample
     python -m twisttest.report.build --records PATH --validated PATH --out DIR
@@ -19,6 +19,7 @@ from twisttest.analysis.io import read_json, read_jsonl
 from twisttest.analysis.labels import explain_label, label_row
 from twisttest.analysis.noise import noise_floor
 from twisttest.analysis.stats import analyze, pair_records, strength_sort_key, wilson
+from twisttest.report.html import render_html
 
 STATUSES = ("passed", "flagged", "rejected", "unverified")
 SHARED_QUESTIONS_NOTE = (
@@ -278,17 +279,22 @@ def build_report(
     )
 
 
-def write_report(report: dict, out_dir: str | Path) -> Path:
-    """Write out_dir/report.json and return its path."""
-    path = Path(out_dir) / "report.json"
-    text = json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text + "\n", encoding="utf-8", newline="\n")
-    return path
+def write_report(report: dict, out_dir: str | Path, html: bool = True) -> list[Path]:
+    """Write report.json, and report.html unless html is False. Returns the paths written."""
+    out_dir = Path(out_dir)
+    texts = {"report.json": json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n"}
+    if html:
+        texts["report.html"] = render_html(report)
+    # Encode everything first, so bad text leaves any earlier report untouched.
+    contents = {out_dir / name: text.encode("utf-8") for name, text in texts.items()}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for path, content in contents.items():
+        path.write_bytes(content)
+    return list(contents)
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Build report.json from saved records.")
+    parser = argparse.ArgumentParser(description="Build the report from saved records.")
     parser.add_argument(
         "--run-dir", type=Path, help="folder holding the input files under their standard names"
     )
@@ -302,8 +308,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--validator-summary", type=Path)
     parser.add_argument("--handcheck", type=Path)
-    parser.add_argument("--out", type=Path, help="folder for report.json (default: --run-dir)")
+    parser.add_argument("--out", type=Path, help="folder for the report (default: --run-dir)")
     parser.add_argument("--seed", type=int, default=42, help="seed for choosing the examples")
+    parser.add_argument("--no-html", action="store_true", help="write only report.json")
     parser.add_argument(
         "--strict",
         action="store_true",
@@ -329,7 +336,11 @@ def main(argv: list[str] | None = None) -> None:
         )
     except (FileNotFoundError, ValueError) as error:
         parser.error(str(error))
-    print(f"wrote {write_report(report, args.out or args.run_dir)}")
+    out_dir = args.out or args.run_dir
+    for path in write_report(report, out_dir, html=not args.no_html):
+        print(f"wrote {path}")
+    if args.no_html and (out_dir / "report.html").exists():
+        print(f"warning: {out_dir / 'report.html'} is from an earlier build", file=sys.stderr)
 
     check = report["run_info"]["manifest_check"]
     if args.strict and (check["mismatched"] or not check["manifest_found"]):

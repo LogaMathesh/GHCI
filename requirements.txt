@@ -1,3 +1,6 @@
 statsmodels
 scipy
 pytest
+fastapi
+uvicorn
+httpx
