@@ -51,7 +51,7 @@ def _read_manifest(path: Path | None) -> dict:
     return manifest
 
 
-def _check_manifest(manifest: dict, found: bool, inputs: dict[str, Path | None]) -> dict:
+def check_manifest(manifest: dict, found: bool, inputs: dict[str, Path | None]) -> dict:
     """Compare the input files with the hashes in the manifest's "files" object.
 
     inputs maps the standard file name to the file used for it, or None. A hash
@@ -75,7 +75,8 @@ def _check_manifest(manifest: dict, found: bool, inputs: dict[str, Path | None])
     return check
 
 
-def _claimed_accuracy(manifest: dict, manifest_path: Path | None) -> float | None:
+def claimed_accuracy(manifest: dict, manifest_path: Path | None) -> float | None:
+    """The manifest's claimed accuracy, or None. Raises ValueError if it is not a fraction."""
     claimed = manifest.get("claimed_accuracy")
     if claimed is None:
         return None
@@ -198,8 +199,8 @@ def build_report(
     records, validated = read_jsonl(records_path), read_jsonl(validated_path)
     items = {row["item_id"]: row for row in read_jsonl(items_file)} if items_file else None
     manifest = _read_manifest(manifest_file)
-    claimed = _claimed_accuracy(manifest, manifest_file)
-    manifest_check = _check_manifest(
+    claimed = claimed_accuracy(manifest, manifest_file)
+    manifest_check = check_manifest(
         manifest,
         manifest_file is not None,
         {
