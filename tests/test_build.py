@@ -141,7 +141,9 @@ def test_empty_input(tmp_path):
     assert report["twists"] == report["controls"] == []
     assert report["reproduced"]["accuracy"] is None and report["reproduced"]["ci"] is None
     assert report["examples"] == {"group": None, "examples": []}
-    assert report["run_info"]["limitations"] == ["Noise floor unavailable: no original runs.", ALWAYS]
+    assert report["run_info"]["limitations"] == [
+        "Noise floor unavailable: no original runs.",
+        "No run manifest found: input files were not verified as belonging to one run.", ALWAYS]
 
 
 def test_no_twisted_records(tmp_path):

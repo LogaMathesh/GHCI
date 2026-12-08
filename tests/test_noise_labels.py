@@ -73,6 +73,12 @@ def test_twisted_records_are_ignored():
     (NOISE, row(0.12, 0.001, (0.08, 0.16), control=True), "control warning"),
     (NOISE, row(0.12, 0.5, (0.08, 0.16), control=True), "control ok"),
     (NOISE, row(0.01, 0.001, (0.005, 0.015), control=True), "control ok"),
+    (NO_NOISE, row(0.01, 0.001, (0.005, 0.015), control=True), "control ok"),
+    (NO_NOISE, row(0.02, 0.001, (0.01, 0.03), control=True), "control warning"),  # exactly 2 points
+    ({**NOISE, "floor": 0.013}, row(0.03, 0.001, (0.02, 0.04), control=True), "control warning"),
+    ({**NOISE, "floor": 0.04}, row(0.03, 0.001, (0.02, 0.04), control=True), "control ok"),
+    (NO_NOISE, row(0.03, 0.04, (-0.01, 0.07), control=True), "control ok"),
+    (NOISE, row(None, 1.0, None, control=True), "control ok"),
     (NOISE, row(-0.12, 0.001, (-0.16, -0.08), control=True), "control ok"),
 ])
 def test_labels(noise, result, expected):
@@ -87,3 +93,13 @@ def test_reasons():
         "gain 3.0 points, p<0.001 after Holm")
     assert "Holm" not in explain_label(row(0.1, 0.2, (0, 0.2), control=True), NOISE)
     assert "no usable pairs" in explain_label(row(None, 1.0, None), NOISE)
+
+
+def test_reason_says_when_a_small_control_drop_is_ignored():
+    text = "significant but ignored because it is smaller than 2 points"
+    small = row(0.015, 0.001, (0.01, 0.02), control=True)
+    assert text in explain_label(small, NO_NOISE)
+    for other in (row(0.015, 0.5, (-0.01, 0.04), control=True),  # not significant
+                  row(0.03, 0.001, (0.02, 0.04), control=True),  # large enough
+                  row(0.015, 0.001, (0.01, 0.02))):  # not a control
+        assert "ignored" not in explain_label(other, NO_NOISE)
