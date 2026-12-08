@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections import Counter
 
@@ -89,7 +90,9 @@ def test_manifest(tmp_path):
     main(["--items", "5", "--runs", "3", "--twisted-runs", "2", "--out-dir", str(tmp_path)])
     assert json.loads((tmp_path / "run_manifest.json").read_text(encoding="utf-8")) == {
         "model": MODEL, "benchmark": "sample", "claimed_accuracy": 0.70, "prompt": "sample",
-        "temperature": 0.0, "originals_runs": 3, "twisted_runs": 2}
+        "temperature": 0.0, "originals_runs": 3, "twisted_runs": 2, "run_id": "sample",
+        "files": {name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()
+                  for name in ("records.jsonl", "validated.jsonl", "items.jsonl")}}
 
 
 def test_more_twisted_runs_than_runs_is_refused():
@@ -109,3 +112,4 @@ def test_end_to_end(tmp_path):
     [spacing] = [r for r in results if r["control"]]
     assert spacing["twist"] == "spacing"
     assert largest["drop"] > spacing["drop"]
+    assert abs(spacing["drop"]) <= 0.01  # its flip rates balance

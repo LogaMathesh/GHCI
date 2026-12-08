@@ -9,6 +9,7 @@ SAMPLE DATA, NOT A REAL RESULT. Every rate below is an invented setting.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -48,7 +49,9 @@ TWISTS = [
     TwistSetting("typos", "0.20", False, 0.20, 0.05),
     TwistSetting("digits_as_words", "1.0", False, 0.06, 0.03),
     TwistSetting("arabic_digits", "1.0", False, 0.12, 0.04),
-    TwistSetting("spacing", "1.0", True, 0.02, 0.02),
+    # A control should not move accuracy, so its flips must balance:
+    # p_up = p_down * MEAN_ACCURACY / (1 - MEAN_ACCURACY).
+    TwistSetting("spacing", "1.0", True, 0.02, 0.037),
 ]
 
 ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
@@ -103,7 +106,9 @@ def generate_items(items: int = 200, runs: int = 3, seed: int = 42) -> list[dict
 
 
 def make_manifest(runs: int = 3, twisted_runs: int = 1) -> dict:
+    """run_manifest.json without the file hashes, which write_sample() adds."""
     return {
+        "run_id": "sample",
         "model": MODEL,
         "benchmark": BENCHMARK,
         "claimed_accuracy": CLAIMED_ACCURACY,
@@ -203,6 +208,13 @@ def write_sample(
     _write_jsonl(out_dir / "records.jsonl", records)
     _write_jsonl(out_dir / "validated.jsonl", validated)
     _write_jsonl(out_dir / "items.jsonl", items)
+    manifest = {
+        **manifest,
+        "files": {
+            name: hashlib.sha256((out_dir / name).read_bytes()).hexdigest()
+            for name in ("records.jsonl", "validated.jsonl", "items.jsonl")
+        },
+    }
     (out_dir / "run_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )

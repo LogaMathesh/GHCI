@@ -10,7 +10,7 @@ McNemar p-value (and the drop interval) is slightly optimistic.
 
 from __future__ import annotations
 
-from math import sqrt
+from math import isfinite, sqrt
 
 from statsmodels.stats.contingency_tables import mcnemar
 from statsmodels.stats.multitest import multipletests
@@ -18,6 +18,33 @@ from statsmodels.stats.proportion import proportion_confint
 
 ALPHA = 0.05
 Z_95 = 1.96
+STRESS_TEST = "stress_test"
+NAMED_STRENGTHS = ("low", "medium", "high")
+
+
+def strength_sort_key(strength: str | float) -> tuple:
+    """Sort numbers first by value, then low < medium < high, then the rest by name."""
+    text = str(strength)
+    if text in NAMED_STRENGTHS:
+        return 1, NAMED_STRENGTHS.index(text), text
+    try:
+        value = float(text)
+    except ValueError:
+        return 2, 0, text
+    return (0, value, text) if isfinite(value) else (2, 0, text)
+
+
+def is_control(variant: dict) -> bool:
+    """Whether a variant is a real control: a twist that must change nothing.
+
+    Module 2 also sets control on stress tests, which do change the question.
+    They are tested like any other twist.
+    """
+    return (
+        variant["control"] is True
+        and variant.get("family") != STRESS_TEST
+        and variant.get("category") != STRESS_TEST
+    )
 
 
 def run_info(records: list[dict]) -> dict:
@@ -69,13 +96,20 @@ def _match_records(records: list[dict], validated: list[dict]) -> tuple[dict, di
             {
                 "twist": key[0],
                 "strength": key[1],
-                "control": variant["control"],
+                "family": variant.get("family"),
+                "category": variant.get("category"),
+                "control": is_control(variant),
+                "control_flag_from_generator": False,
                 "pairs": [],
                 "n_excluded_null": 0,
                 "n_unmatched": 0,
                 "n_skipped_not_passed": 0,
             },
         )
+        if is_control(variant) != group["control"]:
+            raise ValueError(f"twist {key[0]!r}, strength {key[1]!r} mixes controls and non-controls")
+        if variant["control"] is True:
+            group["control_flag_from_generator"] = True
         if variant["validator_status"] != "passed":
             group["n_skipped_not_passed"] += 1
 
@@ -119,9 +153,11 @@ def pair_records(records: list[dict], validated: list[dict]) -> tuple[dict, dict
     """Pair twisted records with originals of the same item_id and the same run.
 
     Returns (groups, counters). groups maps (twist, strength) to a dict with
-    twist, strength, control, pairs (a list of (original_correct,
-    twisted_correct) booleans), n_excluded_null, n_unmatched and
-    n_skipped_not_passed. strength is kept as a string.
+    twist, strength, family, category, control, control_flag_from_generator,
+    pairs (a list of (original_correct, twisted_correct) booleans),
+    n_excluded_null, n_unmatched and n_skipped_not_passed. strength is kept as
+    a string. control follows is_control(), so it is False for stress tests
+    even when the generator's own flag is True.
 
     Only variants whose validator_status is "passed" are used.
     n_skipped_not_passed counts variants; n_excluded_null and n_unmatched count
@@ -131,8 +167,9 @@ def pair_records(records: list[dict], validated: list[dict]) -> tuple[dict, dict
     counters holds the totals of those three counts, n_unknown_variant (twisted
     records whose variant_id is not in validated) and the run_info() counts.
 
-    Raises ValueError if the input mixes models or repeats a record or variant,
-    because the pairing would then be ambiguous.
+    Raises ValueError if the input mixes models, repeats a record or variant,
+    or mixes controls and non-controls in one group, because the result would
+    then be ambiguous.
     """
     groups, counters = _match_records(records, validated)
     for group in groups.values():
@@ -197,7 +234,10 @@ def compute_group_stats(group: dict) -> dict:
     return {
         "twist": group["twist"],
         "strength": group["strength"],
+        "family": group["family"],
+        "category": group["category"],
         "control": group["control"],
+        "control_flag_from_generator": group["control_flag_from_generator"],
         "n_pairs": n,
         "n_excluded_null": group["n_excluded_null"],
         "n_unmatched": group["n_unmatched"],
@@ -220,9 +260,10 @@ def compute_group_stats(group: dict) -> dict:
 
 
 def analyze(records: list[dict], validated: list[dict]) -> list[dict]:
-    """Per-group statistics, sorted by (control, twist, float(strength)).
+    """Per-group statistics, sorted by control, twist and strength_sort_key().
 
-    p_holm is Holm-adjusted across the non-control groups only; controls keep
+    p_holm is Holm-adjusted across the non-control groups only, which include
+    stress tests (see is_control()); controls keep
     their raw p_mcnemar and have p_holm None. Run counts and overall totals
     are in the counters returned by pair_records() (see also run_info()).
 
@@ -231,7 +272,7 @@ def analyze(records: list[dict], validated: list[dict]) -> list[dict]:
     """
     groups, _ = pair_records(records, validated)
     results = [compute_group_stats(group) for group in groups.values()]
-    results.sort(key=lambda r: (r["control"], r["twist"], float(r["strength"])))
+    results.sort(key=lambda r: (r["control"], r["twist"], strength_sort_key(r["strength"])))
 
     tested = [r for r in results if not r["control"]]
     if tested:
