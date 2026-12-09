@@ -366,3 +366,60 @@ def test_rename_person_name_removed_without_new_name_is_flagged(tmp_path: Path) 
     res = _run_single(tmp_path, orig, [v])
     assert res[0]["status"] == "flagged"
     assert "no new name appears" in res[0]["validator_notes"]
+
+
+# --- false rejections: whitespace in protected phrases, "and" inside number words --------------
+
+from twisttest.checks.rules import extract_normalized_numbers, run_rule_checks  # noqa: E402
+
+
+@pytest.mark.parametrize("variant", [
+    "Jill gets  paid $20  per  hour. How much does she make in 3 hours?",
+    "Jill gets paid $20 per\thour. How much does she make in 3 hours?",
+    "Jill gets paid $20 per\n hour. How much does she make in 3 hours?",
+])
+def test_protected_phrase_ignores_extra_whitespace(variant):
+    original = "Jill gets paid $20 per hour. How much does she make in 3 hours?"
+    assert run_rule_checks(original, variant).status == "passed"
+
+
+@pytest.mark.parametrize("original, variant, phrase", [
+    ("Jill gets paid $20 per hour. How much does she make in 3 hours?",
+     "Jill gets paid $20 per huor. How much does she make in 3 hours?", "per hour"),
+    ("Jill gets paid $20 per hour. How much does she make in 3 hours?",
+     "Jill gets paid $20 an hour. How much does she make in 3 hours?", "per hour"),
+    ("Ann is four times as old as Ben, who is 5. How old is Ann?",
+     "Ann is four  tiems as old as Ben, who is 5. How old is Ann?", "times as"),
+    ("John has 3 more than Sue, who has 4. How many does John have?",
+     "John has 3 mroe  than Sue, who has 4. How many does John have?", "more than"),
+])
+def test_broken_or_removed_protected_phrase_is_still_rejected(original, variant, phrase):
+    result = run_rule_checks(original, variant)
+    assert result.status == "rejected"
+    assert phrase in result.details["missing_phrases"]
+
+
+@pytest.mark.parametrize("text, numbers", [
+    ("one hundred and ten", {110.0: 1}),
+    ("two hundred and five", {205.0: 1}),
+    ("one hundred and twenty-five", {125.0: 1}),
+    ("one thousand two hundred and five", {1205.0: 1}),
+    ("Gretchen has one hundred and ten coins.", {110.0: 1}),
+    ("one hundred fifty", {150.0: 1}),
+    # "and" between two real numbers keeps both
+    ("5 apples and 10 pears", {5.0: 1, 10.0: 1}),
+    ("five apples and ten pears", {5.0: 1, 10.0: 1}),
+    ("five and ten", {5.0: 1, 10.0: 1}),
+    ("one hundred and ten apples and five pears", {110.0: 1, 5.0: 1}),
+])
+def test_number_words_with_and(text, numbers):
+    assert dict(extract_normalized_numbers(text)) == numbers
+
+
+def test_digits_as_words_with_and_passes(tmp_path: Path) -> None:
+    orig = _orig_item(question="Gretchen has 110 coins and gives away 30. How many coins does she have?")
+    v = _variant(twist="digits_as_words", family="safe",
+                 question="Gretchen has one hundred and ten coins and gives away thirty. How many coins does she have?")
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "passed"

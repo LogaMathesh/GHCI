@@ -77,19 +77,24 @@ _SCALES = {
     "million": 1_000_000,
 }
 
+_ONES_WORDS = r"one|two|three|four|five|six|seven|eight|nine"
+_TEENS_WORDS = r"ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
+_TENS_WORDS = r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+_SCALE_WORDS = r"hundred|thousand|million"
+_AFTER_SCALE_WORD = r"(?:(?<=hundred)|(?<=thousand)|(?<=million))"
 _NUMBER_WORD_PATTERN = (
-    r"\b(?:"
-    r"zero|one|two|three|four|five|six|seven|eight|nine|ten|"
-    r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
-    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
-    r"hundred|thousand|million"
-    r")(?:\s*[-\s]\s*(?:"
-    r"one|two|three|four|five|six|seven|eight|nine|"
-    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
-    r"hundred|thousand|million"
-    r"))*\b"
+    rf"\b(?:zero|{_ONES_WORDS}|{_TEENS_WORDS}|{_TENS_WORDS}|{_SCALE_WORDS})"
+    r"(?:"
+    # as before: "twenty-five", "one hundred", "two thousand three"
+    rf"\s*[-\s]\s*(?:{_ONES_WORDS}|{_TENS_WORDS}|{_SCALE_WORDS})"
+    # right after a scale word, also "and" and the teens: "one hundred and ten",
+    # "two hundred and five", "one thousand fifteen". Elsewhere "and" still separates
+    # two numbers ("five and ten").
+    rf"|{_AFTER_SCALE_WORD}(?:\s+and)?\s+(?:{_ONES_WORDS}|{_TEENS_WORDS}|{_TENS_WORDS})"
+    r")*\b"
 )
 
+_WHITESPACE_RE = re.compile(r"\s+")
 _DIGIT_RE = re.compile(r"-?\$?\d[\d,]*(?:\.\d+)?%?")
 _FRACTION_RE = re.compile(r"(?<!\d)(-?\d+)\s*/\s*(\d+)(?!\d)")
 _WORD_NUM_RE = re.compile(_NUMBER_WORD_PATTERN, re.IGNORECASE)
@@ -176,6 +181,8 @@ def _parse_number_words(phrase: str) -> float | None:
     total = 0
     current = 0
     for tok in tokens:
+        if tok == "and":  # "one hundred and ten": "and" joins, it adds nothing
+            continue
         if tok in _ONES:
             current += _ONES[tok]
         elif tok in _TENS:
@@ -256,9 +263,13 @@ def _extract_proper_nouns(text: str) -> set[str]:
 
 
 def _check_protected_phrases(original: str, variant: str) -> list[str]:
-    """Return any protected mathematical relationship phrases missing in variant."""
-    orig_lower = original.lower()
-    var_lower = variant.lower()
+    """Return any protected mathematical relationship phrases missing in variant.
+
+    Runs of whitespace count as one space on both sides, so "per  hour" still has
+    "per hour"; a broken phrase such as "per huor" is still missing.
+    """
+    orig_lower = _WHITESPACE_RE.sub(" ", original.lower())
+    var_lower = _WHITESPACE_RE.sub(" ", variant.lower())
     missing = []
     for phrase in PROTECTED_MATH_PHRASES + ("twice", "double", "triple"):
         if phrase in orig_lower and phrase not in var_lower:
