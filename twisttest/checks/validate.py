@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from decimal import Decimal, InvalidOperation
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from checks.llm_validator import LLMValidator
-from checks.rules import run_rule_checks
-from checks.schema import (
+from twisttest.checks.llm_validator import LLMValidator
+from twisttest.checks.rules import run_rule_checks
+from twisttest.checks.schema import (
     ValidatedVariant,
     load_original_items,
     read_variants_with_errors,
@@ -29,7 +30,7 @@ def _build_output_record(
     item_id: str,
     twist: str,
     family: str,
-    strength: str,
+    strength: str | float,
     seed: int,
     control: bool,
     question: str,
@@ -71,6 +72,39 @@ def _build_output_record(
     return record
 
 
+def _raw_strength(raw: dict[str, Any] | None) -> str | float:
+    """Strength of an invalid record as written, if it is a number or a string."""
+    value = raw.get("strength") if isinstance(raw, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return "unknown"
+    return value
+
+
+def _same_answer(a: str, b: str) -> bool:
+    """Answers are equal as numbers when both are numbers ("18" == "18.0"), else as text."""
+    try:
+        return Decimal(a.strip().replace(",", "")) == Decimal(b.strip().replace(",", ""))
+    except InvalidOperation:
+        return a.strip() == b.strip()
+
+
+def check_answer_key(original_answer: str, variant_answer: str, answer_changed: bool) -> str | None:
+    """None if the answer key is consistent with answer_changed, else the broken rule."""
+    same = _same_answer(original_answer, variant_answer)
+    if not answer_changed and not same:
+        return (
+            "Answer-key rule: answer_changed is false, so the variant answer must equal the "
+            f"original answer, but variant answer is '{variant_answer}' and original answer is "
+            f"'{original_answer}'."
+        )
+    if answer_changed and same:
+        return (
+            "Answer-key rule: answer_changed is true, so the variant answer must differ from the "
+            f"original answer, but both are '{original_answer}'."
+        )
+    return None
+
+
 def validate_variants(
     items_path: str | Path = DEFAULT_ITEMS_PATH,
     variants_path: str | Path = DEFAULT_VARIANTS_PATH,
@@ -104,7 +138,7 @@ def validate_variants(
                     item_id=safe_get_str(raw, "item_id", "unknown"),
                     twist=safe_get_str(raw, "twist", "unknown"),
                     family=safe_get_str(raw, "family", "unknown"),
-                    strength=safe_get_str(raw, "strength", "unknown"),
+                    strength=_raw_strength(raw),
                     seed=raw.get("seed", 0) if isinstance(raw, dict) and isinstance(raw.get("seed"), int) else 0,
                     control=bool(raw.get("control", False)) if isinstance(raw, dict) else False,
                     question=safe_get_str(raw, "question", ""),
@@ -121,11 +155,9 @@ def validate_variants(
             continue
 
         v = rec.variant
-        category = safe_get_str(
-            raw,
-            "category",
-            "stress_test" if (v.control or v.family == "stress_test") else "meaning_preserving",
-        )
+        # The category is taken from the variant as written; it is never derived from
+        # ``control``. ``control`` itself is copied unchanged from the variant.
+        category = safe_get_str(raw, "category", "meaning_preserving")
 
         # 2. Missing original question -> unverified
         orig = originals.get(v.item_id)
@@ -154,8 +186,36 @@ def validate_variants(
             )
             continue
 
-        # 3. Rule-based checks
-        is_stress = category == "stress_test" or v.control or v.family == "stress_test"
+        # 3. Answer key must match answer_changed
+        answer_problem = check_answer_key(orig.answer, v.answer, v.answer_changed)
+        if answer_problem is not None:
+            status = "rejected"
+            counts[status] += 1
+            output_records.append(
+                _build_output_record(
+                    variant_id=v.variant_id,
+                    item_id=v.item_id,
+                    twist=v.twist,
+                    family=v.family,
+                    strength=v.strength,
+                    seed=v.seed,
+                    control=v.control,
+                    question=v.question,
+                    answer=v.answer,
+                    answer_changed=v.answer_changed,
+                    category=category,
+                    status=status,
+                    reason=answer_problem,
+                    rule_check=None,
+                    llm_check=None,
+                    requires_human_review=False,
+                )
+            )
+            continue
+
+        # 4. Rule-based checks. Stress-test handling only when the variant itself says so
+        # (family or category "stress_test"), never because it is a control.
+        is_stress = category == "stress_test" or v.family == "stress_test"
         rule_res = run_rule_checks(orig.question, v.question, is_stress_test=is_stress)
         rule_dict = asdict(rule_res)
 
@@ -164,7 +224,7 @@ def validate_variants(
         reason = rule_res.reason
         requires_review = status == "flagged"
 
-        # 4. Optional LLM check (only if not already rejected by rules)
+        # 5. Optional LLM check (only if not already rejected by rules)
         if validator is not None and status != "rejected":
             llm_res = validator.check(orig.question, v.question)
             llm_dict = asdict(llm_res)

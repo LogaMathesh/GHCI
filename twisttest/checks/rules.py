@@ -339,10 +339,12 @@ def run_rule_checks(
             )
 
     # 4. Proper noun / entity consistency
+    # A name counts as kept when the same word is still in the variant, in any case:
+    # a casing twist writes "wendi" for "Wendi" and keeps the entity.
     orig_names = _extract_proper_nouns(original_question)
-    var_names = _extract_proper_nouns(variant_question)
-    if orig_names and not orig_names.issubset(var_names):
-        missing_names = sorted(orig_names - var_names)
+    var_words = set(re.findall(r"[a-z]+", variant_question.lower()))
+    missing_names = sorted(name for name in orig_names if name.lower() not in var_words)
+    if missing_names:
         return RuleCheckResult(
             passed=False,
             status="flagged",

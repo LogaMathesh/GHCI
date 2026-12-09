@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from checks.schema import read_jsonl, write_jsonl
+from twisttest.checks.schema import read_jsonl, write_jsonl
 
 DEFAULT_VALIDATED_PATH = Path("data/validated.jsonl")
 DEFAULT_AUDIT_PATH = Path("data/manual_review_30.jsonl")

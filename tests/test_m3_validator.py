@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from checks.audit import record_human_decision, select_for_manual_review
-from checks.llm_validator import LLMValidator
-from checks.schema import ValidatedVariant, read_jsonl, write_jsonl
-from checks.validate import validate_variants
+from twisttest.checks.audit import record_human_decision, select_for_manual_review
+from twisttest.checks.llm_validator import LLMValidator
+from twisttest.checks.schema import ValidatedVariant, read_jsonl, write_jsonl
+from twisttest.checks.validate import validate_variants
 
 
 def _orig_item(item_id: str = "item-1", question: str | None = None) -> dict:
@@ -254,3 +254,84 @@ def test_regression_structural_numbered_facts_passes(tmp_path: Path) -> None:
     )
     res = _run_single(tmp_path, orig, [v])
     assert res[0]["status"] == "passed"
+
+
+# --- pipeline: numeric strength, answer key, control is not a stress test -------------
+
+
+def test_numeric_strength_from_module2_is_accepted(tmp_path: Path) -> None:
+    variants = []
+    for i, strength in enumerate((0.05, 0.1, 0.2, 0.3, 1.0)):
+        v = _variant(variant_id=f"v-{i}")
+        v["strength"] = strength
+        variants.append(v)
+    res = _run_single(tmp_path, _orig_item(), variants)
+    assert [r["status"] for r in res] == ["passed"] * 5
+    assert [r["strength"] for r in res] == [0.05, 0.1, 0.2, 0.3, 1.0]
+    for r in res:
+        ValidatedVariant.from_dict(r)
+
+
+def test_bool_strength_is_rejected_as_schema_error(tmp_path: Path) -> None:
+    v = _variant()
+    v["strength"] = True
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "rejected"
+    assert "strength" in res[0]["validator_notes"]
+
+
+def test_answer_key_unchanged_flag_but_different_answer_rejected(tmp_path: Path) -> None:
+    v = _variant()
+    v["answer"] = "27"  # original is "26", answer_changed false
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "rejected"
+    assert "Answer-key rule: answer_changed is false" in res[0]["validator_notes"]
+
+
+def test_answer_key_changed_flag_but_same_answer_rejected(tmp_path: Path) -> None:
+    v = _variant()
+    v["answer_changed"] = True  # but the answer is still "26"
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "rejected"
+    assert "Answer-key rule: answer_changed is true" in res[0]["validator_notes"]
+
+
+def test_answer_key_compares_numbers(tmp_path: Path) -> None:
+    v = _variant()
+    v["answer"] = "26.0"
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "passed"
+
+
+def test_answer_key_consistent_changed_answer_is_not_rejected_by_the_key_rule(tmp_path: Path) -> None:
+    v = _variant()
+    v["answer_changed"] = True
+    v["answer"] = "30"
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert "Answer-key rule" not in res[0]["validator_notes"]
+
+
+def test_control_variant_is_not_mapped_to_stress_test(tmp_path: Path) -> None:
+    v = _variant(twist="spacing", family="safe", control=True)
+    del v["category"]
+    v["question"] = _orig_item()["question"].replace(". ", ".  ")
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "passed"
+    assert res[0]["control"] is True
+    assert res[0]["category"] != "stress_test"
+
+
+
+def test_casing_twist_keeps_names_and_passes(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(twist="casing", family="safe", control=True, question=orig["question"].lower())
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "passed"
+
+
+def test_name_replaced_is_still_flagged(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(question=orig["question"].replace("Wendi", "Helen"))
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "flagged"
