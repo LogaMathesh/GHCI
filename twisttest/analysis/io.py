@@ -7,12 +7,18 @@ from pathlib import Path
 
 
 def read_json(path: str | Path) -> object:
-    """Read a UTF-8 JSON file. Raises ValueError naming the file if it is invalid."""
+    """Read a UTF-8 JSON file. Raises ValueError naming the file (and line) if it is empty or invalid."""
     path = Path(path)
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
-    except ValueError as error:  # bad JSON or bad UTF-8
+        text = path.read_text(encoding="utf-8-sig")
+    except ValueError as error:  # bad UTF-8
         raise ValueError(f"{path}: invalid JSON: {error}") from error
+    if not text.strip():
+        raise ValueError(f"{path}: the file is empty")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path}, line {error.lineno}: invalid JSON: {error.msg}") from error
 
 
 def read_jsonl(path: str | Path) -> list[dict]:

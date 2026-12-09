@@ -240,10 +240,9 @@ def test_null_sections_show_dashes(report):
     assert "<title>Twist Test report: m</title>" in page
 
 
-def test_empty_reports_render(report, tmp_path):
-    for name in ("records.jsonl", "validated.jsonl"):
-        (tmp_path / name).touch()
-    for empty in (build_report(run_dir=tmp_path), {}, dict.fromkeys(report)):
+def test_empty_reports_render(report):
+    # build_report now refuses empty input files, so only hand-made empty reports remain.
+    for empty in ({}, dict.fromkeys(report)):
         page = render_html(empty)
         assert set(SECTIONS) <= set(Structure(page).ids)
         assert "No original results to report." in page

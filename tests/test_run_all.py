@@ -1,0 +1,146 @@
+"""run_all: argument checks, and a smoke test of the whole pipeline against the
+stub model server (tools/stub_model_server.py) on port 8089. No real model."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import time
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from twisttest.run_all import RUN_ID, main, make_run_id, valid_run_id
+
+ROOT = Path(__file__).resolve().parents[1]
+PORT = 8089
+STUB = f"http://127.0.0.1:{PORT}/v1"
+
+
+def write_items(path: Path, n: int = 5) -> Path:
+    rows = [json.loads(line) for line in (ROOT / "data" / "items.jsonl").read_text(encoding="utf-8").splitlines()[:n]]
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    return path
+
+
+# --- arguments -------------------------------------------------------------------------------
+
+def test_generated_run_id_matches_module4_rule():
+    run_id = make_run_id("qwen/2.5 0.5B:Q4", 42, datetime(2026, 12, 9, 15, 30, tzinfo=timezone.utc))
+    assert run_id == "20261209T153000Z-qwen-2.5-0.5B-Q4-s42"
+    assert RUN_ID.fullmatch(run_id) and valid_run_id(run_id)
+
+
+@pytest.mark.parametrize("extra, message", [
+    (["--twisted-runs", "4"], "--twisted-runs cannot exceed --originals-runs"),
+    (["--claimed-accuracy", "80"], "fraction from 0 to 1"),
+    (["--validator-model", "v"], "give both --validator-address and --validator-model"),
+    (["--run-id", "../escape"], "--run-id may use only"),
+])
+def test_bad_arguments_stop_before_anything_runs(tmp_path, capsys, extra, message):
+    items = write_items(tmp_path / "items.jsonl")
+    with pytest.raises(SystemExit) as stop:
+        main(["--items", str(items), "--twists", "spacing", "--model", "m", "--address", STUB,
+              "--out-root", str(tmp_path / "runs"), *extra])
+    assert stop.value.code == 2
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "runs").exists()
+
+
+def test_existing_run_folder_is_not_overwritten(tmp_path, capsys):
+    items = write_items(tmp_path / "items.jsonl")
+    (tmp_path / "runs" / "r1").mkdir(parents=True)
+    (tmp_path / "runs" / "r1" / "records.jsonl").write_text("{}\n", encoding="utf-8")
+    code = main(["--items", str(items), "--twists", "spacing", "--model", "m", "--address", STUB,
+                 "--out-root", str(tmp_path / "runs"), "--run-id", "r1"])
+    assert code == 2
+    assert "already exists" in capsys.readouterr().err
+
+
+def test_first_failed_stage_is_named(tmp_path, capsys):
+    # An unknown twist makes generate fail: later stages must not run.
+    items = write_items(tmp_path / "items.jsonl")
+    code = main(["--items", str(items), "--twists", "no_such_twist", "--model", "m", "--address", STUB,
+                 "--out-root", str(tmp_path / "runs"), "--run-id", "bad"])
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "FAILED at stage 'generate variants (Module 2)'" in err
+    assert "Unknown twist" in err
+    assert not (tmp_path / "runs" / "bad" / "validated.jsonl").exists()
+
+
+# --- smoke test with the stub model server ---------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def stub_server():
+    process = subprocess.Popen([sys.executable, str(ROOT / "tools" / "stub_model_server.py"), "--port", str(PORT)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for _ in range(100):
+            if process.poll() is not None:
+                pytest.skip(f"stub model server could not start on port {PORT}: "
+                            f"{process.stderr.read().decode(errors='replace')[-300:]}")
+            try:
+                urllib.request.urlopen(f"{STUB}/models", timeout=1).read()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            pytest.skip(f"stub model server did not answer on port {PORT}")
+        yield STUB
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+def test_smoke_whole_pipeline(stub_server, tmp_path):
+    items = write_items(tmp_path / "items.jsonl", 5)
+    out_root = tmp_path / "runs"
+    result = subprocess.run(
+        [sys.executable, "-m", "twisttest.run_all", "--items", str(items),
+         "--twists", "typos:0.05,0.10", "digits_as_words", "arabic_digits", "rename_person", "spacing", "casing",
+         "--seed", "42", "--model", "stub-model", "--address", stub_server,
+         "--originals-runs", "3", "--twisted-runs", "1", "--claimed-accuracy", "0.9",
+         "--validator-address", stub_server, "--validator-model", "stub-validator",
+         "--skip-model-checks-for-safe", "--run-id", "smoke", "--out-root", str(out_root)],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+    )
+    assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
+    run = out_root / "smoke"
+    for name in ("items.jsonl", "variants.jsonl", "validated.jsonl", "validator_summary.json",
+                 "records.jsonl", "run_manifest.json", "report.json", "report.html"):
+        assert (run / name).is_file(), name
+
+    # Stages ran in order, and the checker passed.
+    out = result.stdout
+    stages = ["generate variants", "validate", "run originals", "run twisted", "write run_manifest.json",
+              "build report", "check files"]
+    positions = [out.index(f"=== {stage}") for stage in stages]
+    assert positions == sorted(positions)
+    assert "0 errors" in out and "Module 4 can build the report: YES" in out
+
+    # Records: 5 items x 3 original runs, plus each passed variant once.
+    records = [json.loads(line) for line in (run / "records.jsonl").read_text(encoding="utf-8").splitlines()]
+    validated = [json.loads(line) for line in (run / "validated.jsonl").read_text(encoding="utf-8").splitlines()]
+    passed = [v for v in validated if v["validator_status"] == "passed"]
+    assert sum(r["kind"] == "original" for r in records) == 15
+    assert sum(r["kind"] == "twisted" for r in records) == len(passed) > 0
+    assert {r["run"] for r in records if r["kind"] == "twisted"} == {1}
+
+    manifest = json.loads((run / "run_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["run_id"] == "smoke"
+    assert manifest["model"] == "stub-model" and manifest["benchmark"] == "gsm8k"
+    assert manifest["claimed_accuracy"] == 0.9
+    assert (manifest["originals_runs"], manifest["twisted_runs"]) == (3, 1)
+    assert set(manifest["files"]) == {"items.jsonl", "variants.jsonl", "validated.jsonl",
+                                      "records.jsonl", "validator_summary.json"}
+
+    report = json.loads((run / "report.json").read_text(encoding="utf-8"))
+    assert report["run_info"]["run_id"] == "smoke"
+    check = report["run_info"]["manifest_check"]
+    assert check["mismatched"] == [] and check["manifest_found"] is True
+    assert report["claim"]["claimed_accuracy"] == 0.9
+    assert report["controls"] and report["twists"]

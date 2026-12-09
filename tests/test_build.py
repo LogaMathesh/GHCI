@@ -133,17 +133,14 @@ def test_several_twisted_runs_are_disclosed(tmp_path):
     assert any(text.startswith("Several twisted runs:") for text in report["run_info"]["limitations"])
 
 
-def test_empty_input(tmp_path):
+def test_empty_input_is_an_error(tmp_path, capsys):
+    # An empty records or validated file stops the build with a short error naming it.
     for name in ("records.jsonl", "validated.jsonl"):
         (tmp_path / name).touch()
-    report = build(tmp_path, tmp_path / "new" / "folder")
-    assert set(report) == TOP_LEVEL
-    assert report["twists"] == report["controls"] == []
-    assert report["reproduced"]["accuracy"] is None and report["reproduced"]["ci"] is None
-    assert report["examples"] == {"group": None, "examples": []}
-    assert report["run_info"]["limitations"] == [
-        "Noise floor unavailable: no original runs.",
-        "No run manifest found: input files were not verified as belonging to one run.", ALWAYS]
+    with pytest.raises(SystemExit):
+        build(tmp_path, tmp_path / "new" / "folder")
+    assert "records.jsonl: the file is empty (no JSON lines)" in capsys.readouterr().err
+    assert not (tmp_path / "new").exists()
 
 
 def test_no_twisted_records(tmp_path):

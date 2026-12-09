@@ -37,14 +37,11 @@ def strength_sort_key(strength: str | float) -> tuple:
 def is_control(variant: dict) -> bool:
     """Whether a variant is a real control: a twist that must change nothing.
 
-    Module 2 also sets control on stress tests, which do change the question.
-    They are tested like any other twist.
+    A row with family "stress_test" is never a control, even with control true:
+    stress tests do change the question and are tested like any other twist.
+    Only the family decides this; a "category" field is not consulted.
     """
-    return (
-        variant["control"] is True
-        and variant.get("family") != STRESS_TEST
-        and variant.get("category") != STRESS_TEST
-    )
+    return variant["control"] is True and variant.get("family") != STRESS_TEST
 
 
 def run_info(records: list[dict]) -> dict:

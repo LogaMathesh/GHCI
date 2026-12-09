@@ -215,13 +215,13 @@ FAULTS = {
         [(W, VALIDATED, "missing_family", 1)], []),
     "validated without category": (  # only the contract families may leave it out
         change(VALIDATED, 0, family="linguistic"), [(W, VALIDATED, "missing_category", 1)], []),
-    "validated stress test by category": (
-        stress_control(VALIDATED, category="stress_test"),
-        [(W, VALIDATED, "stress_test_control", N_ITEMS)],
-        ["Stress tests are not controls; Module 4 treats them as normal twists"]),
+    # Only family "stress_test" makes a stress test; a category alone does not.
+    "validated category stress_test alone is a control": (
+        stress_control(VALIDATED, category="stress_test"), [], []),
     "validated stress test by family": (
         stress_control(VALIDATED, family="stress_test", category="x"),
-        [(W, VALIDATED, "stress_test_control", N_ITEMS)], []),
+        [(W, VALIDATED, "stress_test_control", N_ITEMS)],
+        ["Stress tests are not controls; Module 4 treats them as normal twists"]),
     "no controls": (no_controls, [(W, VALIDATED, "no_controls", 1)], ["no harmless controls in this run"]),
     "answer changed but passed": (
         change(VALIDATED, 0, answer_changed=True), [(W, VALIDATED, "answer_changed", 1)], []),
@@ -232,7 +232,7 @@ FAULTS = {
         change(VALIDATED, 0, control=True), [(E, VALIDATED, "mixed_control", 1)],
         ['"typos" "0.05"', "Module 4 stops on this"]),
     "control flag mixed among stress tests": (
-        both(stress_control(VALIDATED, category="stress_test"), change(VALIDATED, 0, control=False)),
+        both(stress_control(VALIDATED, family="stress_test", category="x"), change(VALIDATED, 0, control=False)),
         [(W, VALIDATED, "stress_test_control", N_ITEMS - 1), (W, VALIDATED, "mixed_control_flag", 1)], []),
     # between files
     "unknown variant": (
@@ -270,8 +270,10 @@ FAULTS = {
        for field in ("variant_id", "item_id", "twist", "strength", "control", "question", "answer")},
     "duplicate variant": (repeat(VARIANTS, 0), [(E, VARIANTS, "duplicate_variant_id", 1)], []),
     "variants stress test control": (
-        change(VARIANTS, 0, control=True, category="stress_test"),
+        change(VARIANTS, 0, control=True, family="stress_test", category="x"),
         [(W, VARIANTS, "stress_test_control", 1)], []),
+    "variants category stress_test alone is a control": (
+        change(VARIANTS, 0, control=True, category="stress_test"), [], []),
     "variants without family": (
         both(remove(VARIANTS, 0, "family"), change(VARIANTS, 0, category="x")),
         [(W, VARIANTS, "missing_family", 1)], []),
@@ -391,9 +393,10 @@ def test_empty_files(tmp_path):
     for name in (RECORDS, VALIDATED):
         (tmp_path / name).touch()
     problems, text = check(tmp_path)
-    assert facts(problems) == [(W, RECORDS, "empty_file", 1), (W, VALIDATED, "empty_file", 1),
+    # Module 4 stops on an empty records or validated file, so these are errors.
+    assert facts(problems) == [(E, RECORDS, "empty_file", 1), (E, VALIDATED, "empty_file", 1),
                                (W, VALIDATED, "no_controls", 1), (W, VALIDATED, "none_passed", 1)]
-    assert text.endswith("YES, with caveats.")
+    assert text.endswith("NO.")
     assert_verdict_is_true(tmp_path, problems, text)
 
 
