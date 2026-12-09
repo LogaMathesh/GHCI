@@ -205,3 +205,62 @@ def test_mask_command_forms():
     assert mask_command(["a", "--key", "s", "--model", "m"]) == ["a", "--key", "***", "--model", "m"]
     assert mask_command(["--key=s", "x"]) == ["--key=***", "x"]
     assert mask_command(["--model", "m"]) == ["--model", "m"]
+
+
+# --- prompt version -------------------------------------------------------------------------
+
+PROMPTS = ROOT / "twisttest" / "prompts"
+
+
+def run_with_prompt(tmp_path, monkeypatch, extra):
+    import twisttest.run_all as run_all
+
+    EchoingPopen.commands = []
+    EchoingPopen.fail_on = None
+    monkeypatch.setattr(run_all.subprocess, "Popen", EchoingPopen)
+    items = write_items(tmp_path / "items.jsonl", 2)
+    code = main(["--items", str(items), "--twists", "spacing", "--model", "m", "--address", STUB,
+                 "--out-root", str(tmp_path / "runs"), "--run-id", "prompted", *extra])
+    manifest = json.loads((tmp_path / "runs" / "prompted" / "run_manifest.json").read_text(encoding="utf-8"))
+    runner_commands = [c for c in EchoingPopen.commands if "twisttest.runner.run" in c]
+    return code, manifest, [Path(c[c.index("--prompt") + 1]) for c in runner_commands]
+
+
+def test_v2_prompt_is_the_default_and_recorded_in_the_manifest(tmp_path, monkeypatch):
+    import hashlib
+
+    code, manifest, prompts = run_with_prompt(tmp_path, monkeypatch, [])
+    v2 = PROMPTS / "gsm8k_v2.txt"
+    assert code == 0
+    assert manifest["prompt"] == "twisttest/prompts/gsm8k_v2.txt"
+    assert manifest["prompt_sha256"] == hashlib.sha256(v2.read_bytes()).hexdigest()
+    assert prompts == [v2, v2]
+
+
+def test_v1_prompt_is_selectable(tmp_path, monkeypatch):
+    import hashlib
+
+    v1 = PROMPTS / "gsm8k_v1.txt"
+    code, manifest, prompts = run_with_prompt(tmp_path, monkeypatch, ["--prompt", str(v1)])
+    assert code == 0
+    assert manifest["prompt"] == "twisttest/prompts/gsm8k_v1.txt"
+    assert manifest["prompt_sha256"] == hashlib.sha256(v1.read_bytes()).hexdigest()
+    assert prompts == [v1, v1]
+
+
+def test_missing_prompt_file_is_refused(tmp_path):
+    items = write_items(tmp_path / "items.jsonl", 2)
+    with pytest.raises(SystemExit):
+        main(["--items", str(items), "--twists", "spacing", "--model", "m", "--address", STUB,
+              "--prompt", str(tmp_path / "nope.txt"), "--out-root", str(tmp_path / "runs")])
+
+
+def test_v2_prompt_asks_for_a_bare_number():
+    from twisttest.runner.run import DEFAULT_PROMPT
+
+    assert DEFAULT_PROMPT == PROMPTS / "gsm8k_v2.txt"
+    text = DEFAULT_PROMPT.read_text(encoding="utf-8")
+    assert "{question}" in text and "Answer: <number>" in text
+    for word in ("digits", "no words", "no units", "no currency symbols", "no sentence"):
+        assert word in text
+    assert (PROMPTS / "gsm8k_v1.txt").read_text(encoding="utf-8").count("Answer: <number>") == 1

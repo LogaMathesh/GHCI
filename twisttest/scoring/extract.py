@@ -7,6 +7,9 @@ NUMBER = re.compile(
     r"(?<![\w.])[+-]?\s*\$?\s*"
     r"(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)%?(?![\w])"
 )
+# The Arabic comma (U+060C) counts as a thousands separator only between two digits;
+# GROUPED below then still rejects improper grouping such as "٣،٥".
+ARABIC_COMMA_IN_NUMBER = re.compile(r"(?<=\d)\u060c(?=\d)")
 ANSWER_LINE = re.compile(r"^\s*Answer\s*:\s*(.*?)\s*$", re.IGNORECASE)
 
 
@@ -61,10 +64,13 @@ def extract(text: str) -> str | None:
     """The final number as an ASCII string, or None when there is none or it is ambiguous.
 
     If a line starts with "Answer:", only the last such line is read (no number there
-    gives None). Only when there is no Answer line at all, the last number in the text. Fractions, ranges, badly grouped commas, and an Answer line holding more
-    than one distinct number give None: never guess.
+    gives None). If that line has "=", only the text after the last "=" is read. Only when
+    there is no Answer line at all, the last number in the text. Fractions, ranges, badly
+    grouped commas (ASCII, U+066C or U+060C), and an Answer line holding more than one
+    distinct number give None: never guess.
     """
     normalized = text.translate(ARABIC_INDIC).replace("٫", ".").replace("٬", ",")
+    normalized = ARABIC_COMMA_IN_NUMBER.sub(",", normalized)
     answer_lines = [
         match.group(1)
         for line in normalized.splitlines()
@@ -72,7 +78,11 @@ def extract(text: str) -> str | None:
     ]
     if answer_lines:
         # The model gave an Answer line: only that line counts, never an earlier number.
-        values = [value for value, _ in _tokens(answer_lines[-1])]
+        line = answer_lines[-1]
+        if "=" in line:
+            # "Answer: 2 + 1 = 3 bolts": the result is what follows the last "=".
+            line = line.rsplit("=", 1)[1]
+        values = [value for value, _ in _tokens(line)]
         if not values or None in values or not _same_value(values):
             return None
         return values[-1]

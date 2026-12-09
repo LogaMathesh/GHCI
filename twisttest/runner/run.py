@@ -21,7 +21,7 @@ from twisttest.scoring.extract import extract, is_correct
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "runs" / "records.jsonl"
 DEFAULT_CACHE = ROOT / "runs" / "cache"
-DEFAULT_PROMPT = ROOT / "twisttest" / "prompts" / "gsm8k_v1.txt"
+DEFAULT_PROMPT = ROOT / "twisttest" / "prompts" / "gsm8k_v2.txt"
 
 ITEM_FIELDS = ("item_id", "question", "answer")
 VARIANT_FIELDS = ("variant_id", "item_id", "question", "answer", "validator_status")

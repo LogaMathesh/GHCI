@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROMPT = ROOT / "twisttest" / "prompts" / "gsm8k_v1.txt"
+PROMPT = ROOT / "twisttest" / "prompts" / "gsm8k_v2.txt"  # default; v1 via --prompt
 CHECKER = ROOT / "tools" / "check_files.py"
 # The run id rule of Module 4 (twisttest/report/api.py): these characters, not starting with ".".
 RUN_ID = re.compile(r"[A-Za-z0-9._-]+")
@@ -121,6 +121,14 @@ def benchmark_of(items: Path) -> str | None:
     return names.pop() if len(names) == 1 else (",".join(sorted(names)) or None)
 
 
+def prompt_name(path: Path) -> str:
+    """The prompt file as a repo-relative path when it is inside the repo, else absolute."""
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def write_manifest(run_dir: Path, args: argparse.Namespace, run_id: str) -> Path:
     files = {name: sha256(run_dir / name) for name in CONTRACT_FILES if (run_dir / name).is_file()}
     manifest = {
@@ -128,8 +136,8 @@ def write_manifest(run_dir: Path, args: argparse.Namespace, run_id: str) -> Path
         "model": args.model,
         "benchmark": benchmark_of(run_dir / "items.jsonl"),
         "claimed_accuracy": args.claimed_accuracy,
-        "prompt": PROMPT.relative_to(ROOT).as_posix(),
-        "prompt_sha256": sha256(PROMPT),
+        "prompt": prompt_name(args.prompt),
+        "prompt_sha256": sha256(args.prompt),
         "temperature": args.temperature,
         "originals_runs": args.originals_runs,
         "twisted_runs": args.twisted_runs,
@@ -164,9 +172,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--validator-model", help="validator model name; must differ from --model")
     parser.add_argument("--skip-model-checks-for-safe", action="store_true",
                         help='passed to validate: family "safe" variants get the rule checks only')
+    parser.add_argument("--prompt", type=Path, default=PROMPT,
+                        help="prompt template for the model under test "
+                             "(default: twisttest/prompts/gsm8k_v2.txt; v1 is gsm8k_v1.txt)")
     parser.add_argument("--run-id", help="folder name under --out-root (default: generated)")
     parser.add_argument("--out-root", type=Path, default=Path("runs"))
     args = parser.parse_args(argv)
+    args.prompt = args.prompt.resolve()
+    if not args.prompt.is_file():
+        parser.error(f"--prompt: no such file: {args.prompt}")
 
     if args.originals_runs < 1 or args.twisted_runs < 1:
         parser.error("--originals-runs and --twisted-runs must be at least 1")
@@ -234,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         runner = [python, "-m", "twisttest.runner.run", "--items", str(items),
                   "--address", args.address, "--model", args.model,
                   "--temperature", str(args.temperature), "--out", str(records),
-                  "--cache-dir", str(model_cache)]
+                  "--cache-dir", str(model_cache), "--prompt", str(args.prompt)]
         if args.key is not None:
             runner += ["--key", args.key]
         run_stage("run originals (Module 1)", runner + ["--runs", str(args.originals_runs)])

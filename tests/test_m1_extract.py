@@ -84,8 +84,8 @@ AMBIGUOUS_CASES = [
     ("Answer: 5,00", None),
     ("Answer: 40-50", None),
     ("Answer: 3 hours and 20 minutes", None),
-    # was expected "2" before the ambiguity rules: a subtraction with three numbers
-    ("Answer: 5 - 3 = 2", None),
+    # an "=" on the Answer line: the number after the last "=" (was None before this rule)
+    ("Answer: 5 - 3 = 2", "2"),
     # comma grouping
     ("Answer: 1,2", None),
     ("Answer: 12,34,567", None),
@@ -135,6 +135,48 @@ AMBIGUOUS_CASES = [
 ]
 
 
+# "=" on the Answer line, and Arabic thousands separators.
+EQUALS_AND_ARABIC_CASES = [
+    # the number after the last "=" is the answer
+    ("Answer: 2 + 1 = 3 bolts", "3"),
+    ("Answer: 5 - 3 = 2", "2"),
+    ("Answer: 4 * 6 = 24", "24"),
+    ("Answer: 12 / 4 = 3", "3"),
+    ("Answer: 1 + 1 = 2 = 2", "2"),
+    ("Answer: x = 7", "7"),
+    ("Answer: 20 - 25 = -5", "-5"),
+    ("Answer: 3 * $4 = $12", "12"),
+    ("Answer: 1,000 + 200 = 1,200", "1200"),
+    ("Answer: ٢ + ١ = ٣", "3"),
+    ("Steps: 10 = 10\nAnswer: 2 + 1 = 3", "3"),
+    # nothing numeric after the last "=": None, never a number before it
+    ("Answer: 2 + 1 =", None),
+    ("Answer: 2 + 1 = three", None),
+    ("Answer: 2 + 1 = ?", None),
+    # after the last "=" the usual rules still apply
+    ("Answer: 6 / 4 = 3/2", None),
+    ("Answer: x = 3 or 4", None),
+    ("Answer: x = 40-50", None),
+    # Arabic comma (U+060C) and Arabic thousands separator (U+066C), proper grouping
+    ("Answer: ٣٩٠،٠٠٠", "390000"),
+    ("Answer: ٣٩٠٬٠٠٠", "390000"),
+    ("Answer: ١،٢٣٤،٥٦٧", "1234567"),
+    ("Answer: ١٬٢٣٤٬٥٦٧٫٥", "1234567.5"),
+    ("Answer: 390،000", "390000"),
+    ("The total is ٣٩٠،٠٠٠", "390000"),
+    # improper grouping is still None
+    ("Answer: ٣،٥", None),
+    ("Answer: ٣٬٥", None),
+    ("Answer: ٥،٠٠", None),
+    ("Answer: ١٢،٣٤،٥٦٧", None),
+    ("Answer: ١،٢٣٤٥", None),
+    # the Arabic comma between two numbers is a list, not a separator
+    ("Answer: ٣، ٥", None),
+    # a sentence with two distinct numbers is still None
+    ("Answer: Kylar needs to pay $56 for the 16 glasses.", None),
+]
+
+
 def test_at_least_30_extractor_cases():
     assert len(EXTRACT_CASES) >= 30
 
@@ -146,6 +188,11 @@ def test_extract(text, expected):
 
 @pytest.mark.parametrize(("text", "expected"), AMBIGUOUS_CASES)
 def test_extract_ambiguous(text, expected):
+    assert extract(text) == expected
+
+
+@pytest.mark.parametrize(("text", "expected"), EQUALS_AND_ARABIC_CASES)
+def test_extract_equals_and_arabic_separators(text, expected):
     assert extract(text) == expected
 
 
