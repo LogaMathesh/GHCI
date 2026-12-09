@@ -39,6 +39,31 @@ CONTRACT_FILES = ("items.jsonl", "variants.jsonl", "validated.jsonl", "records.j
 TAIL_LINES = 15
 
 
+SECRET_FLAGS = ("--key",)
+MASK = "***"
+_secrets: list[str] = []  # values that must never be printed (the --key value)
+
+
+def mask_command(command: list[str]) -> list[str]:
+    """The command with the value after --key (or in --key=VALUE) replaced by ***."""
+    masked = list(command)
+    for index, part in enumerate(masked):
+        if part in SECRET_FLAGS and index + 1 < len(masked):
+            masked[index + 1] = MASK
+        for flag in SECRET_FLAGS:
+            if part.startswith(flag + "="):
+                masked[index] = f"{flag}={MASK}"
+    return masked
+
+
+def redact(text: str) -> str:
+    """The text with every secret value replaced by ***."""
+    for secret in _secrets:
+        if secret:
+            text = text.replace(secret, MASK)
+    return text
+
+
 class StageFailed(Exception):
     def __init__(self, stage: str, why: str) -> None:
         super().__init__(f"{stage}: {why}")
@@ -63,7 +88,7 @@ def sha256(path: Path) -> str:
 def run_stage(stage: str, command: list[str]) -> str:
     """Run one stage, streaming its output. Raises StageFailed on a non-zero exit."""
     print(f"\n=== {stage}", flush=True)
-    print("$ " + " ".join(command), flush=True)
+    print(redact("$ " + " ".join(mask_command(command))), flush=True)
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     tail: deque[str] = deque(maxlen=TAIL_LINES)
     lines: list[str] = []
@@ -73,11 +98,11 @@ def run_stage(stage: str, command: list[str]) -> str:
             text=True, encoding="utf-8", errors="replace",
         )
     except OSError as error:
-        raise StageFailed(stage, f"could not start: {error}") from error
+        raise StageFailed(stage, redact(f"could not start: {error}")) from error
     assert process.stdout is not None
     for line in process.stdout:
-        print(line, end="", flush=True)
-        tail.append(line.rstrip("\n"))
+        print(redact(line), end="", flush=True)
+        tail.append(redact(line.rstrip("\n")))
         lines.append(line)
     code = process.wait()
     if code != 0:
@@ -113,7 +138,8 @@ def write_manifest(run_dir: Path, args: argparse.Namespace, run_id: str) -> Path
         "validator_model": args.validator_model,
         "model_checks_skipped_for_safe": args.skip_model_checks_for_safe,
         "files": files,
-        "rerun_command": "python -m twisttest.run_all " + " ".join(args.argv_for_manifest),
+        # The key is never written to the manifest.
+        "rerun_command": "python -m twisttest.run_all " + " ".join(mask_command(args.argv_for_manifest)),
     }
     path = run_dir / "run_manifest.json"
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -161,6 +187,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    _secrets[:] = [args.key] if args.key else []
     run_id = args.run_id or make_run_id(args.model, args.seed)
     out_root = args.out_root if args.out_root.is_absolute() else Path.cwd() / args.out_root
     run_dir = out_root / run_id
@@ -226,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
                   [python, "-m", "twisttest.report.build", "--run-dir", str(run_dir), "--strict"])
         run_stage("check files", [python, str(CHECKER), "--run-dir", str(run_dir)])
     except StageFailed as failure:
-        print(f"\nFAILED at stage '{failure.stage}': {failure.why}", file=sys.stderr)
+        print(redact(f"\nFAILED at stage '{failure.stage}': {failure.why}"), file=sys.stderr)
         return 1
 
     print(f"\nDone. Report: {run_dir / 'report.html'}")

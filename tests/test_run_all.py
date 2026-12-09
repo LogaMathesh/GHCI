@@ -144,3 +144,64 @@ def test_smoke_whole_pipeline(stub_server, tmp_path):
     assert check["mismatched"] == [] and check["manifest_found"] is True
     assert report["claim"]["claimed_accuracy"] == 0.9
     assert report["controls"] and report["twists"]
+
+
+# --- the --key value is never printed -------------------------------------------------------
+
+FAKE_KEY = "sk-FAKE-do-not-print-7f3a9"
+
+
+class EchoingPopen:
+    """Stands in for subprocess.Popen: records the command and prints it back,
+    the way a careless stage might. ``fail_on`` makes that stage exit with code 1."""
+
+    commands: list[list[str]] = []
+    fail_on: str | None = None
+
+    def __init__(self, command, **kwargs):
+        EchoingPopen.commands.append(list(command))
+        self.command = command
+        self.stdout = iter([f"stage got: {' '.join(command)}\n", "done\n"])
+
+    def wait(self):
+        return 1 if self.fail_on and self.fail_on in self.command else 0
+
+
+def run_with_key(tmp_path, monkeypatch, fail_on=None):
+    import twisttest.run_all as run_all
+
+    EchoingPopen.commands = []
+    EchoingPopen.fail_on = fail_on
+    monkeypatch.setattr(run_all.subprocess, "Popen", EchoingPopen)
+    items = write_items(tmp_path / "items.jsonl", 2)
+    return main(["--items", str(items), "--twists", "spacing", "--model", "m", "--address", STUB,
+                 "--key", FAKE_KEY, "--out-root", str(tmp_path / "runs"), "--run-id", "keyed"])
+
+
+def test_key_is_masked_in_printed_commands_and_manifest(tmp_path, monkeypatch, capsys):
+    assert run_with_key(tmp_path, monkeypatch) == 0
+    out, err = capsys.readouterr()
+    assert FAKE_KEY not in out and FAKE_KEY not in err
+    assert "--key ***" in out
+    # The real key still goes to the model stages.
+    runner_commands = [c for c in EchoingPopen.commands if "twisttest.runner.run" in c]
+    assert len(runner_commands) == 2
+    assert all(c[c.index("--key") + 1] == FAKE_KEY for c in runner_commands)
+    manifest = (tmp_path / "runs" / "keyed" / "run_manifest.json").read_text(encoding="utf-8")
+    assert FAKE_KEY not in manifest and "--key ***" in manifest
+
+
+def test_key_is_masked_in_failure_message(tmp_path, monkeypatch, capsys):
+    assert run_with_key(tmp_path, monkeypatch, fail_on="twisttest.runner.run") == 1
+    out, err = capsys.readouterr()
+    assert "FAILED at stage 'run originals (Module 1)'" in err
+    assert FAKE_KEY not in out and FAKE_KEY not in err
+    assert "***" in err
+
+
+def test_mask_command_forms():
+    from twisttest.run_all import mask_command
+
+    assert mask_command(["a", "--key", "s", "--model", "m"]) == ["a", "--key", "***", "--model", "m"]
+    assert mask_command(["--key=s", "x"]) == ["--key=***", "x"]
+    assert mask_command(["--model", "m"]) == ["--model", "m"]

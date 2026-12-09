@@ -6,11 +6,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
-from openai import APITimeoutError
+import httpx
+from openai import APITimeoutError, BadRequestError, RateLimitError
 
 from tools.check_files import ERROR, ITEMS, RECORDS, VALIDATED, check_run
 from twisttest.analysis.stats import analyze
-from twisttest.runner.adapter import ask
+from twisttest.runner.adapter import RATE_LIMIT_MARGIN, RATE_LIMIT_RETRIES, ask, rate_limit_wait
 from twisttest.runner.cache import ReplyCache
 from twisttest.runner.run import main, record_id
 
@@ -112,6 +113,66 @@ def test_timeout_retries_three_times_with_short_backoff() -> None:
     assert result == "Answer: 2"
     assert create.call_count == 4
     assert [call.args[0] for call in sleep.call_args_list] == [0.25, 0.5, 1.0]
+
+
+def rate_limit_error(message: str = "Rate limit reached. Please try again in 1.76s.") -> RateLimitError:
+    request = httpx.Request("POST", "http://localhost:8080/v1/chat/completions")
+    return RateLimitError(message, response=httpx.Response(429, request=request), body=None)
+
+
+def reply(text: str = "Answer: 2") -> SimpleNamespace:
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
+
+
+def test_rate_limit_waits_as_the_message_says_then_succeeds(capsys) -> None:
+    with patch("twisttest.runner.adapter.OpenAI") as openai_client, patch(
+        "twisttest.runner.adapter.time.sleep"
+    ) as sleep:
+        create = openai_client.return_value.chat.completions.create
+        create.side_effect = [rate_limit_error(), rate_limit_error("Please try again in 500ms."), reply()]
+        result = ask("http://localhost:8080/v1", "model", "prompt", "local", 0)
+
+    assert result == "Answer: 2"
+    assert create.call_count == 3
+    waits = [call.args[0] for call in sleep.call_args_list]
+    assert waits == pytest.approx([1.76 + RATE_LIMIT_MARGIN, 0.5 + RATE_LIMIT_MARGIN])
+    err = capsys.readouterr().err.splitlines()
+    assert err == ["rate limited, waiting 2.26s (retry 1/8)", "rate limited, waiting 1s (retry 2/8)"]
+
+
+def test_rate_limit_without_a_time_backs_off_exponentially_to_60s() -> None:
+    assert [rate_limit_wait(rate_limit_error("Too many requests"), n) for n in range(1, 9)] == [
+        2, 4, 8, 16, 32, 60, 60, 60]
+
+
+def test_rate_limit_gives_up_after_8_retries_with_the_original_error(capsys) -> None:
+    errors = [rate_limit_error(f"Too many requests ({n})") for n in range(9)]
+    with patch("twisttest.runner.adapter.OpenAI") as openai_client, patch(
+        "twisttest.runner.adapter.time.sleep"
+    ) as sleep:
+        create = openai_client.return_value.chat.completions.create
+        create.side_effect = errors
+        with pytest.raises(RateLimitError) as raised:
+            ask("http://localhost:8080/v1", "model", "prompt", "local", 0)
+
+    assert raised.value is errors[-1]
+    assert create.call_count == RATE_LIMIT_RETRIES + 1 == 9
+    assert sleep.call_count == 8
+    assert capsys.readouterr().err.splitlines()[-1] == "rate limited, waiting 60s (retry 8/8)"
+
+
+def test_other_api_errors_are_not_retried() -> None:
+    request = httpx.Request("POST", "http://localhost:8080/v1/chat/completions")
+    error = BadRequestError("bad request", response=httpx.Response(400, request=request), body=None)
+    with patch("twisttest.runner.adapter.OpenAI") as openai_client, patch(
+        "twisttest.runner.adapter.time.sleep"
+    ) as sleep:
+        create = openai_client.return_value.chat.completions.create
+        create.side_effect = [error, reply()]
+        with pytest.raises(BadRequestError):
+            ask("http://localhost:8080/v1", "model", "prompt", "local", 0)
+    assert create.call_count == 1
+    sleep.assert_not_called()
 
 
 # --- runner -------------------------------------------------------------------
