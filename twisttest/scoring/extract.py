@@ -18,7 +18,52 @@ def _numbers(text: str) -> list[str]:
     ]
 
 
+# A looser number than NUMBER: any comma between digits is kept inside the token,
+# so that a badly grouped number (3,5 or 5,00) is seen whole and can be rejected.
+TOKEN = re.compile(
+    r"(?<![\w.,])(?P<sign>[+-]?)\s*\$?\s*(?P<digits>\d+(?:,\d+)*(?:\.\d+)?|\.\d+)%?(?![\w])"
+)
+GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?")
+DASH = "-–—"  # hyphen, en dash, em dash
+# Right after a token: "/2" (fraction), "-50", " - 50", "–50", " to 50" (range).
+JOINED_AFTER = re.compile(rf"\s*(?:/|[{DASH}]|to\b)\s*[+-]?\$?\s*\.?\d", re.IGNORECASE)
+# Right before a token: "1/" (fraction), "40-", "40 - ", "40–", "40 to " (range).
+JOINED_BEFORE = re.compile(rf"\d%?\s*(?:/|[{DASH}]|\bto)\s*\$?\s*$", re.IGNORECASE)
+DIGIT_BEFORE = re.compile(r"\d%?\s*$")
+
+
+def _tokens(text: str) -> list[tuple[str | None, re.Match]]:
+    """Every numeric token as (value, match); value is None when the token is ambiguous:
+    a badly grouped comma number, or part of a fraction or a range."""
+    tokens = []
+    for match in TOKEN.finditer(text):
+        digits, sign = match.group("digits"), match.group("sign")
+        before, after = text[: match.start()], text[match.end():]
+        ambiguous = (
+            ("," in digits and not GROUPED.fullmatch(digits))
+            or JOINED_AFTER.match(after) is not None
+            or JOINED_BEFORE.search(before) is not None
+            # "40 - 50": the minus belongs to a range, not to the number.
+            or (sign == "-" and DIGIT_BEFORE.search(before) is not None)
+        )
+        tokens.append((None if ambiguous else sign + digits.replace(",", ""), match))
+    return tokens
+
+
+def _same_value(values: list[str]) -> bool:
+    try:
+        return len({Decimal(value) for value in values}) == 1
+    except InvalidOperation:
+        return False
+
+
 def extract(text: str) -> str | None:
+    """The final number as an ASCII string, or None when there is none or it is ambiguous.
+
+    If a line starts with "Answer:", only the last such line is read (no number there
+    gives None). Only when there is no Answer line at all, the last number in the text. Fractions, ranges, badly grouped commas, and an Answer line holding more
+    than one distinct number give None: never guess.
+    """
     normalized = text.translate(ARABIC_INDIC).replace("٫", ".").replace("٬", ",")
     answer_lines = [
         match.group(1)
@@ -26,12 +71,14 @@ def extract(text: str) -> str | None:
         if (match := ANSWER_LINE.match(line)) is not None
     ]
     if answer_lines:
-        answer_numbers = _numbers(answer_lines[-1])
-        if answer_numbers:
-            return answer_numbers[-1]
+        # The model gave an Answer line: only that line counts, never an earlier number.
+        values = [value for value, _ in _tokens(answer_lines[-1])]
+        if not values or None in values or not _same_value(values):
+            return None
+        return values[-1]
 
-    numbers = _numbers(normalized)
-    return numbers[-1] if numbers else None
+    tokens = _tokens(normalized)
+    return tokens[-1][0] if tokens else None
 
 
 def is_correct(extracted: str | None, answer: str) -> bool | None:

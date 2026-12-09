@@ -65,7 +65,6 @@ EXTRACT_CASES = [
     ("Solve 5 + 6; therefore, Answer: 11.", "11"),
     ("He paid $12 for 3 items, so 4 each.\nAnswer: $4", "4"),
     ("Answer: 18.\nThat's all.", "18"),
-    ("Answer: 5 - 3 = 2", "2"),
     ("Work: 1200\nAnswer: 31\nLater note: 99", "31"),
     # no number
     ("No numeric answer here", None),
@@ -77,12 +76,76 @@ EXTRACT_CASES = [
 ]
 
 
+# Ambiguous answers: when in doubt, None (never guess).
+AMBIGUOUS_CASES = [
+    # the five cases that used to give a wrong number
+    ("Answer: 1/2", None),
+    ("Answer: 3,5", None),
+    ("Answer: 5,00", None),
+    ("Answer: 40-50", None),
+    ("Answer: 3 hours and 20 minutes", None),
+    # was expected "2" before the ambiguity rules: a subtraction with three numbers
+    ("Answer: 5 - 3 = 2", None),
+    # comma grouping
+    ("Answer: 1,2", None),
+    ("Answer: 12,34,567", None),
+    ("Answer: 1,2345", None),
+    ("Answer: 1,200,00", None),
+    ("Answer: 12,345,678", "12345678"),
+    ("Answer: 1,200", "1200"),
+    ("Answer: 1,234.5", "1234.5"),
+    ("Answer: ١,٢٠", None),
+    # fractions and ranges
+    ("Answer: 2/3", None),
+    ("Answer: 2 / 3", None),
+    ("Answer: 40 - 50", None),
+    ("Answer: 40–50", None),
+    ("Answer: 3 to 5", None),
+    ("Answer: $3-$5", None),
+    ("Answer: 10%-20%", None),
+    # a leading minus is still a negative number
+    ("Answer: -5", "-5"),
+    ("Answer: -5 degrees", "-5"),
+    ("Answer: - 5", "-5"),
+    # more than one distinct number on the Answer line
+    ("Answer: 12 or 13", None),
+    ("Answer: 4 boxes of 6", None),
+    ("Answer: 31 (31.0)", "31.0"),
+    # units stay valid
+    ("Answer: 18 dollars", "18"),
+    ("Answer: 7 km/h", "7"),
+    ("Answer: 5 to the store", "5"),
+    # no Answer line: the last number, unless it is ambiguous
+    ("So she ate 1/2 of the pie", None),
+    ("Each one costs 3/4", None),
+    ("It takes 3 to 5 days", None),
+    ("The total was 3,5", None),
+    ("She bought 3 apples and paid 15", "15"),
+    ("Half of 10 is 5", "5"),
+    ("In 2019-2020 she earned 50", "50"),
+    ("10 - 3 = 7", "7"),
+    # ambiguous Answer line does not fall back to an earlier number
+    ("Step: 12\nAnswer: 1/2", None),
+    # an Answer line without a readable number gives None, never an earlier number
+    ("There were 5 cats.\nAnswer: none", None),
+    ("Answer: five", None),
+    ("There were 5 cats.\nAnswer: five", None),
+    # no Answer line at all: still the last number in the text
+    ("There were 5 cats.\nSo the total is 9 cats.", "9"),
+]
+
+
 def test_at_least_30_extractor_cases():
     assert len(EXTRACT_CASES) >= 30
 
 
 @pytest.mark.parametrize(("text", "expected"), EXTRACT_CASES)
 def test_extract(text, expected):
+    assert extract(text) == expected
+
+
+@pytest.mark.parametrize(("text", "expected"), AMBIGUOUS_CASES)
+def test_extract_ambiguous(text, expected):
     assert extract(text) == expected
 
 
