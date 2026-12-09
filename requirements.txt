@@ -1,6 +1,11 @@
+# Module 4 (analysis, report, API wrapper) and the test suite
 statsmodels
 scipy
 pytest
 fastapi
 uvicorn
 httpx
+# Module 1 (runner adapter: OpenAI-compatible client)
+openai>=1,<3
+# Module 1 (GSM8K loader, twisttest/sources/gsm8k.py; pulls in pyarrow and huggingface-hub)
+datasets>=4,<5
