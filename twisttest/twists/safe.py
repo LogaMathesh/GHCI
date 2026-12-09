@@ -18,6 +18,8 @@ thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth hundredth th
 half halves third thirds fourths fifths sixths sevenths eighths ninths tenths
 quarter quarters once twice thrice double doubled doubles triple tripled triples
 quadruple quadrupled single pair pairs dozen dozens couple score percent percentage
+each every per all both total totals altogether whole entire remainder remaining rest
+more less fewer most least many much times another
 """.split())
 
 ASCII_TO_ARABIC = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")

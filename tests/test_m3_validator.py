@@ -335,3 +335,34 @@ def test_name_replaced_is_still_flagged(tmp_path: Path) -> None:
     v = _variant(question=orig["question"].replace("Wendi", "Helen"))
     res = _run_single(tmp_path, orig, [v])
     assert res[0]["status"] == "flagged"
+
+
+def test_rename_person_valid_rename_passes(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(twist="rename_person", family="safe", control=True,
+                 question=orig["question"].replace("Wendi", "Helen"))
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "passed"
+    assert res[0]["rule_check"]["details"]["removed_names"] == ["Wendi"]
+    assert res[0]["rule_check"]["details"]["added_names"] == ["Helen"]
+
+
+def test_rename_person_with_nothing_renamed_is_flagged(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(twist="rename_person", family="safe", control=True,
+                 question=orig["question"].replace("20 chickens.", "20  chickens."))
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "flagged"
+    assert "rename_person check failed: no name of the original was removed" in res[0]["validator_notes"]
+
+
+def test_rename_person_name_removed_without_new_name_is_flagged(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(twist="rename_person", family="safe", control=True,
+                 question=orig["question"].replace("Wendi", "she"))
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "flagged"
+    assert "no new name appears" in res[0]["validator_notes"]

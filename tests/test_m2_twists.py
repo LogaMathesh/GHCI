@@ -195,3 +195,19 @@ def test_generate_is_byte_identical_and_prints_skips(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert re.search(r"rename_person\s+1\.0\s+1\s+1", printed)
     assert re.search(r"arabic_digits\s+1\.0\s+2\s+0", printed)
+
+
+@pytest.mark.parametrize("strength", [0.05, 0.1, 0.2, 0.5, 1.0])
+def test_typos_never_touch_quantity_linking_words(strength):
+    linking = ["each", "every", "per", "all", "both", "total", "altogether", "remainder",
+               "remaining", "more", "less", "fewer", "many", "much", "times", "another", "twice", "half"]
+    question = (
+        "Every day, each of both farmers sells altogether more apples than fewer pears and less plums, "
+        "twice per morning, half the remainder, many times as much, another total of all remaining."
+    )
+    item = Item("q-linking", "gsm8k", question, "1")
+    variant = REGISTRY["typos"].apply(item, strength, 42)
+    assert variant is not None  # other words ("farmers", "apples", ...) still get typos
+    words = {w.lower() for w in re.findall(r"[A-Za-z]+", variant.question)}
+    for word in linking:
+        assert word in words, word

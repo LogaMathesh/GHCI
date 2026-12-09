@@ -266,13 +266,48 @@ def _check_protected_phrases(original: str, variant: str) -> list[str]:
     return missing
 
 
+RENAME_TWIST = "rename_person"
+_CAPITALIZED_RE = re.compile(r"\b[A-Z][a-z]+\b")
+
+
+def _check_rename(original: str, variant: str, numbers: Counter[float]) -> RuleCheckResult:
+    """A rename must remove a capitalised name of the original and bring in a new one.
+
+    Compared case-insensitively against all words, so a capitalised word that is still
+    in the variant (only moved, or lowercased) does not count as removed.
+    """
+    orig_words = set(re.findall(r"[a-z]+", original.lower()))
+    var_words = set(re.findall(r"[a-z]+", variant.lower()))
+    removed = sorted({w for w in _CAPITALIZED_RE.findall(original) if w.lower() not in var_words})
+    added = sorted({w for w in _CAPITALIZED_RE.findall(variant) if w.lower() not in orig_words})
+    if not removed or not added:
+        problem = "no name of the original was removed" if not removed else "no new name appears"
+        return RuleCheckResult(
+            passed=False,
+            status="flagged",
+            reason=f"rename_person check failed: {problem} (removed: {removed}, added: {added}); requires human review.",
+            details={"removed_names": removed, "added_names": added},
+        )
+    return RuleCheckResult(
+        passed=True,
+        status="passed",
+        reason=f"All rule checks passed; rename_person replaced {', '.join(removed)} with {', '.join(added)}.",
+        details={"numbers": dict(numbers), "removed_names": removed, "added_names": added},
+    )
+
+
 def run_rule_checks(
     original_question: str,
     variant_question: str,
     *,
     is_stress_test: bool = False,
+    twist: str | None = None,
 ) -> RuleCheckResult:
-    """Run deterministic mathematical and semantic preservation checks."""
+    """Run deterministic mathematical and semantic preservation checks.
+
+    ``twist`` is the variant's twist name. For ``rename_person`` the "name kept"
+    check is replaced by a rename check: the old name is gone and a new one appears.
+    """
     orig_nums = extract_normalized_numbers(original_question)
     var_nums = extract_normalized_numbers(variant_question)
 
@@ -339,6 +374,9 @@ def run_rule_checks(
             )
 
     # 4. Proper noun / entity consistency
+    if twist == RENAME_TWIST:
+        return _check_rename(original_question, variant_question, orig_nums)
+
     # A name counts as kept when the same word is still in the variant, in any case:
     # a casing twist writes "wendi" for "Wendi" and keeps the entity.
     orig_names = _extract_proper_nouns(original_question)
