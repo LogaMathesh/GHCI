@@ -57,7 +57,10 @@ BLOCKING_CODES = {
     (ITEMS, "missing_item_id"),
     (ITEMS, "bad_item_id"),
     (MANIFEST, "bad_claimed_accuracy"),
+    (ITEMS, "empty_file"),
 }
+# Files the report reads as rows: when one is there but empty, Module 4 stops.
+EMPTY_STOPS_REPORT = (RECORDS, VALIDATED, ITEMS, HANDCHECK)
 
 
 @dataclass(frozen=True)
@@ -204,7 +207,12 @@ def _read_rows(path: Path, file: str, found: _Found) -> Iterator[tuple[int, dict
                 )
                 continue
             yield number, row
-    if empty and file != HANDCHECK:
+    if empty and file in EMPTY_STOPS_REPORT:
+        found.whole(
+            ERROR, file, "empty_file",
+            "the file has no lines. Module 4 stops on an empty file. Check that it was written.",
+        )
+    elif empty:
         found.whole(WARNING, file, "empty_file", "the file has no lines. Check that it was written.")
 
 
@@ -287,7 +295,7 @@ def _check_variant_row(row: dict, file: str, line: int, found: _Found) -> None:
     _check_missing(row, ("family",), WARNING, file, line, found)
     if row.get("family") not in CONTRACT_FAMILIES:
         _check_missing(row, ("category",), WARNING, file, line, found)
-    if row.get("control") is True and STRESS_TEST in (row.get("family"), row.get("category")):
+    if row.get("control") is True and row.get("family") == STRESS_TEST:
         found.line(
             WARNING,
             file,

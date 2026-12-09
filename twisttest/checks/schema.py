@@ -38,6 +38,16 @@ def _require_bool(data: Mapping[str, Any], field: str, name: str) -> bool:
     return value
 
 
+def _require_strength(data: Mapping[str, Any], field: str, name: str) -> str | float:
+    """Strength is a number (Module 2 writes floats such as 0.05 or 1.0) or a label string."""
+    value = data[field]
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ContractValidationError(
+            f"{name}.{field} must be a number or a str, got {type(value).__name__}."
+        )
+    return value
+
+
 def _require_int(data: Mapping[str, Any], field: str, name: str) -> int:
     value = data[field]
     if isinstance(value, bool) or not isinstance(value, int):
@@ -73,7 +83,7 @@ class Variant:
     item_id: str
     twist: str
     family: str
-    strength: str
+    strength: str | float
     seed: int
     control: bool
     question: str
@@ -95,7 +105,7 @@ class Variant:
             item_id=_require_str(data, "item_id", cls.__name__),
             twist=_require_str(data, "twist", cls.__name__),
             family=_require_str(data, "family", cls.__name__),
-            strength=_require_str(data, "strength", cls.__name__),
+            strength=_require_strength(data, "strength", cls.__name__),
             seed=_require_int(data, "seed", cls.__name__),
             control=_require_bool(data, "control", cls.__name__),
             question=_require_str(data, "question", cls.__name__),
@@ -110,7 +120,7 @@ class ValidatedVariant:
     item_id: str
     twist: str
     family: str
-    strength: str
+    strength: str | float
     seed: int
     control: bool
     question: str
@@ -131,7 +141,7 @@ class ValidatedVariant:
             item_id=_require_str(data, "item_id", cls.__name__),
             twist=_require_str(data, "twist", cls.__name__),
             family=_require_str(data, "family", cls.__name__),
-            strength=_require_str(data, "strength", cls.__name__),
+            strength=_require_strength(data, "strength", cls.__name__),
             seed=_require_int(data, "seed", cls.__name__),
             control=_require_bool(data, "control", cls.__name__),
             question=_require_str(data, "question", cls.__name__),

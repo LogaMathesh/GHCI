@@ -82,13 +82,23 @@ def test_stress_tests_widen_the_holm_family():
         assert rows[0]["p_holm"] == pytest.approx(factor * rows[0]["p_mcnemar"])
 
 
-@pytest.mark.parametrize("field", ["family", "category"])
-def test_either_field_marks_a_stress_test(module2, field):
+def test_family_marks_a_stress_test_whatever_the_category(module2):
     records, validated = module2
     for variant in validated:
         if variant["family"] == "stress_test":
-            variant[field] = "other"
+            variant["category"] = "other"
     assert not any(r["control"] for r in analyze(records, validated))
+
+
+def test_category_alone_does_not_mark_a_stress_test(module2):
+    # Only family decides: with family changed, a category "stress_test" row with
+    # control true is a control.
+    records, validated = module2
+    for variant in validated:
+        if variant["family"] == "stress_test":
+            variant["family"] = "other"
+    controls = [r for r in analyze(records, validated) if r["control"]]
+    assert sorted({r["twist"] for r in controls}) == sorted(STRESS_TWISTS)
 
 
 def test_group_mixing_controls_and_stress_tests_is_refused(module2):

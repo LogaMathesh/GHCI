@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from checks.audit import record_human_decision, select_for_manual_review
-from checks.llm_validator import LLMValidator
-from checks.schema import ValidatedVariant, read_jsonl, write_jsonl
-from checks.validate import validate_variants
+from twisttest.checks.audit import record_human_decision, select_for_manual_review
+from twisttest.checks.llm_validator import LLMValidator
+from twisttest.checks.schema import ValidatedVariant, read_jsonl, write_jsonl
+from twisttest.checks.validate import validate_variants
 
 
 def _orig_item(item_id: str = "item-1", question: str | None = None) -> dict:
@@ -252,5 +252,174 @@ def test_regression_structural_numbered_facts_passes(tmp_path: Path) -> None:
         family="structural",
         question="1. Janet has 16 eggs.\n2. She eats 3.\n3. What is the number of eggs left?",
     )
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "passed"
+
+
+# --- pipeline: numeric strength, answer key, control is not a stress test -------------
+
+
+def test_numeric_strength_from_module2_is_accepted(tmp_path: Path) -> None:
+    variants = []
+    for i, strength in enumerate((0.05, 0.1, 0.2, 0.3, 1.0)):
+        v = _variant(variant_id=f"v-{i}")
+        v["strength"] = strength
+        variants.append(v)
+    res = _run_single(tmp_path, _orig_item(), variants)
+    assert [r["status"] for r in res] == ["passed"] * 5
+    assert [r["strength"] for r in res] == [0.05, 0.1, 0.2, 0.3, 1.0]
+    for r in res:
+        ValidatedVariant.from_dict(r)
+
+
+def test_bool_strength_is_rejected_as_schema_error(tmp_path: Path) -> None:
+    v = _variant()
+    v["strength"] = True
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "rejected"
+    assert "strength" in res[0]["validator_notes"]
+
+
+def test_answer_key_unchanged_flag_but_different_answer_rejected(tmp_path: Path) -> None:
+    v = _variant()
+    v["answer"] = "27"  # original is "26", answer_changed false
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "rejected"
+    assert "Answer-key rule: answer_changed is false" in res[0]["validator_notes"]
+
+
+def test_answer_key_changed_flag_but_same_answer_rejected(tmp_path: Path) -> None:
+    v = _variant()
+    v["answer_changed"] = True  # but the answer is still "26"
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "rejected"
+    assert "Answer-key rule: answer_changed is true" in res[0]["validator_notes"]
+
+
+def test_answer_key_compares_numbers(tmp_path: Path) -> None:
+    v = _variant()
+    v["answer"] = "26.0"
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "passed"
+
+
+def test_answer_key_consistent_changed_answer_is_not_rejected_by_the_key_rule(tmp_path: Path) -> None:
+    v = _variant()
+    v["answer_changed"] = True
+    v["answer"] = "30"
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert "Answer-key rule" not in res[0]["validator_notes"]
+
+
+def test_control_variant_is_not_mapped_to_stress_test(tmp_path: Path) -> None:
+    v = _variant(twist="spacing", family="safe", control=True)
+    del v["category"]
+    v["question"] = _orig_item()["question"].replace(". ", ".  ")
+    res = _run_single(tmp_path, _orig_item(), [v])
+    assert res[0]["status"] == "passed"
+    assert res[0]["control"] is True
+    assert res[0]["category"] != "stress_test"
+
+
+
+def test_casing_twist_keeps_names_and_passes(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(twist="casing", family="safe", control=True, question=orig["question"].lower())
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "passed"
+
+
+def test_name_replaced_is_still_flagged(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(question=orig["question"].replace("Wendi", "Helen"))
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "flagged"
+
+
+def test_rename_person_valid_rename_passes(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(twist="rename_person", family="safe", control=True,
+                 question=orig["question"].replace("Wendi", "Helen"))
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "passed"
+    assert res[0]["rule_check"]["details"]["removed_names"] == ["Wendi"]
+    assert res[0]["rule_check"]["details"]["added_names"] == ["Helen"]
+
+
+def test_rename_person_with_nothing_renamed_is_flagged(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(twist="rename_person", family="safe", control=True,
+                 question=orig["question"].replace("20 chickens.", "20  chickens."))
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "flagged"
+    assert "rename_person check failed: no name of the original was removed" in res[0]["validator_notes"]
+
+
+def test_rename_person_name_removed_without_new_name_is_flagged(tmp_path: Path) -> None:
+    orig = _orig_item(question="Every day, Wendi feeds her 20 chickens. How many chickens does Wendi have?")
+    v = _variant(twist="rename_person", family="safe", control=True,
+                 question=orig["question"].replace("Wendi", "she"))
+    del v["category"]
+    res = _run_single(tmp_path, orig, [v])
+    assert res[0]["status"] == "flagged"
+    assert "no new name appears" in res[0]["validator_notes"]
+
+
+# --- false rejections: whitespace in protected phrases, "and" inside number words --------------
+
+from twisttest.checks.rules import extract_normalized_numbers, run_rule_checks  # noqa: E402
+
+
+@pytest.mark.parametrize("variant", [
+    "Jill gets  paid $20  per  hour. How much does she make in 3 hours?",
+    "Jill gets paid $20 per\thour. How much does she make in 3 hours?",
+    "Jill gets paid $20 per\n hour. How much does she make in 3 hours?",
+])
+def test_protected_phrase_ignores_extra_whitespace(variant):
+    original = "Jill gets paid $20 per hour. How much does she make in 3 hours?"
+    assert run_rule_checks(original, variant).status == "passed"
+
+
+@pytest.mark.parametrize("original, variant, phrase", [
+    ("Jill gets paid $20 per hour. How much does she make in 3 hours?",
+     "Jill gets paid $20 per huor. How much does she make in 3 hours?", "per hour"),
+    ("Jill gets paid $20 per hour. How much does she make in 3 hours?",
+     "Jill gets paid $20 an hour. How much does she make in 3 hours?", "per hour"),
+    ("Ann is four times as old as Ben, who is 5. How old is Ann?",
+     "Ann is four  tiems as old as Ben, who is 5. How old is Ann?", "times as"),
+    ("John has 3 more than Sue, who has 4. How many does John have?",
+     "John has 3 mroe  than Sue, who has 4. How many does John have?", "more than"),
+])
+def test_broken_or_removed_protected_phrase_is_still_rejected(original, variant, phrase):
+    result = run_rule_checks(original, variant)
+    assert result.status == "rejected"
+    assert phrase in result.details["missing_phrases"]
+
+
+@pytest.mark.parametrize("text, numbers", [
+    ("one hundred and ten", {110.0: 1}),
+    ("two hundred and five", {205.0: 1}),
+    ("one hundred and twenty-five", {125.0: 1}),
+    ("one thousand two hundred and five", {1205.0: 1}),
+    ("Gretchen has one hundred and ten coins.", {110.0: 1}),
+    ("one hundred fifty", {150.0: 1}),
+    # "and" between two real numbers keeps both
+    ("5 apples and 10 pears", {5.0: 1, 10.0: 1}),
+    ("five apples and ten pears", {5.0: 1, 10.0: 1}),
+    ("five and ten", {5.0: 1, 10.0: 1}),
+    ("one hundred and ten apples and five pears", {110.0: 1, 5.0: 1}),
+])
+def test_number_words_with_and(text, numbers):
+    assert dict(extract_normalized_numbers(text)) == numbers
+
+
+def test_digits_as_words_with_and_passes(tmp_path: Path) -> None:
+    orig = _orig_item(question="Gretchen has 110 coins and gives away 30. How many coins does she have?")
+    v = _variant(twist="digits_as_words", family="safe",
+                 question="Gretchen has one hundred and ten coins and gives away thirty. How many coins does she have?")
+    del v["category"]
     res = _run_single(tmp_path, orig, [v])
     assert res[0]["status"] == "passed"

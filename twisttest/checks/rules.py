@@ -77,19 +77,24 @@ _SCALES = {
     "million": 1_000_000,
 }
 
+_ONES_WORDS = r"one|two|three|four|five|six|seven|eight|nine"
+_TEENS_WORDS = r"ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
+_TENS_WORDS = r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+_SCALE_WORDS = r"hundred|thousand|million"
+_AFTER_SCALE_WORD = r"(?:(?<=hundred)|(?<=thousand)|(?<=million))"
 _NUMBER_WORD_PATTERN = (
-    r"\b(?:"
-    r"zero|one|two|three|four|five|six|seven|eight|nine|ten|"
-    r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
-    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
-    r"hundred|thousand|million"
-    r")(?:\s*[-\s]\s*(?:"
-    r"one|two|three|four|five|six|seven|eight|nine|"
-    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
-    r"hundred|thousand|million"
-    r"))*\b"
+    rf"\b(?:zero|{_ONES_WORDS}|{_TEENS_WORDS}|{_TENS_WORDS}|{_SCALE_WORDS})"
+    r"(?:"
+    # as before: "twenty-five", "one hundred", "two thousand three"
+    rf"\s*[-\s]\s*(?:{_ONES_WORDS}|{_TENS_WORDS}|{_SCALE_WORDS})"
+    # right after a scale word, also "and" and the teens: "one hundred and ten",
+    # "two hundred and five", "one thousand fifteen". Elsewhere "and" still separates
+    # two numbers ("five and ten").
+    rf"|{_AFTER_SCALE_WORD}(?:\s+and)?\s+(?:{_ONES_WORDS}|{_TEENS_WORDS}|{_TENS_WORDS})"
+    r")*\b"
 )
 
+_WHITESPACE_RE = re.compile(r"\s+")
 _DIGIT_RE = re.compile(r"-?\$?\d[\d,]*(?:\.\d+)?%?")
 _FRACTION_RE = re.compile(r"(?<!\d)(-?\d+)\s*/\s*(\d+)(?!\d)")
 _WORD_NUM_RE = re.compile(_NUMBER_WORD_PATTERN, re.IGNORECASE)
@@ -176,6 +181,8 @@ def _parse_number_words(phrase: str) -> float | None:
     total = 0
     current = 0
     for tok in tokens:
+        if tok == "and":  # "one hundred and ten": "and" joins, it adds nothing
+            continue
         if tok in _ONES:
             current += _ONES[tok]
         elif tok in _TENS:
@@ -256,9 +263,13 @@ def _extract_proper_nouns(text: str) -> set[str]:
 
 
 def _check_protected_phrases(original: str, variant: str) -> list[str]:
-    """Return any protected mathematical relationship phrases missing in variant."""
-    orig_lower = original.lower()
-    var_lower = variant.lower()
+    """Return any protected mathematical relationship phrases missing in variant.
+
+    Runs of whitespace count as one space on both sides, so "per  hour" still has
+    "per hour"; a broken phrase such as "per huor" is still missing.
+    """
+    orig_lower = _WHITESPACE_RE.sub(" ", original.lower())
+    var_lower = _WHITESPACE_RE.sub(" ", variant.lower())
     missing = []
     for phrase in PROTECTED_MATH_PHRASES + ("twice", "double", "triple"):
         if phrase in orig_lower and phrase not in var_lower:
@@ -266,13 +277,48 @@ def _check_protected_phrases(original: str, variant: str) -> list[str]:
     return missing
 
 
+RENAME_TWIST = "rename_person"
+_CAPITALIZED_RE = re.compile(r"\b[A-Z][a-z]+\b")
+
+
+def _check_rename(original: str, variant: str, numbers: Counter[float]) -> RuleCheckResult:
+    """A rename must remove a capitalised name of the original and bring in a new one.
+
+    Compared case-insensitively against all words, so a capitalised word that is still
+    in the variant (only moved, or lowercased) does not count as removed.
+    """
+    orig_words = set(re.findall(r"[a-z]+", original.lower()))
+    var_words = set(re.findall(r"[a-z]+", variant.lower()))
+    removed = sorted({w for w in _CAPITALIZED_RE.findall(original) if w.lower() not in var_words})
+    added = sorted({w for w in _CAPITALIZED_RE.findall(variant) if w.lower() not in orig_words})
+    if not removed or not added:
+        problem = "no name of the original was removed" if not removed else "no new name appears"
+        return RuleCheckResult(
+            passed=False,
+            status="flagged",
+            reason=f"rename_person check failed: {problem} (removed: {removed}, added: {added}); requires human review.",
+            details={"removed_names": removed, "added_names": added},
+        )
+    return RuleCheckResult(
+        passed=True,
+        status="passed",
+        reason=f"All rule checks passed; rename_person replaced {', '.join(removed)} with {', '.join(added)}.",
+        details={"numbers": dict(numbers), "removed_names": removed, "added_names": added},
+    )
+
+
 def run_rule_checks(
     original_question: str,
     variant_question: str,
     *,
     is_stress_test: bool = False,
+    twist: str | None = None,
 ) -> RuleCheckResult:
-    """Run deterministic mathematical and semantic preservation checks."""
+    """Run deterministic mathematical and semantic preservation checks.
+
+    ``twist`` is the variant's twist name. For ``rename_person`` the "name kept"
+    check is replaced by a rename check: the old name is gone and a new one appears.
+    """
     orig_nums = extract_normalized_numbers(original_question)
     var_nums = extract_normalized_numbers(variant_question)
 
@@ -339,10 +385,15 @@ def run_rule_checks(
             )
 
     # 4. Proper noun / entity consistency
+    if twist == RENAME_TWIST:
+        return _check_rename(original_question, variant_question, orig_nums)
+
+    # A name counts as kept when the same word is still in the variant, in any case:
+    # a casing twist writes "wendi" for "Wendi" and keeps the entity.
     orig_names = _extract_proper_nouns(original_question)
-    var_names = _extract_proper_nouns(variant_question)
-    if orig_names and not orig_names.issubset(var_names):
-        missing_names = sorted(orig_names - var_names)
+    var_words = set(re.findall(r"[a-z]+", variant_question.lower()))
+    missing_names = sorted(name for name in orig_names if name.lower() not in var_words)
+    if missing_names:
         return RuleCheckResult(
             passed=False,
             status="flagged",

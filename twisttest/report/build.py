@@ -44,6 +44,14 @@ def _optional(path: str | Path | None, default: Path | None = None) -> Path | No
     return path if path is not None and path.is_file() else None
 
 
+def _read_rows(path: Path) -> list[dict]:
+    """The rows of a JSONL input file. An empty file is an error, never an empty report."""
+    rows = read_jsonl(path)
+    if not rows:
+        raise ValueError(f"{path}: the file is empty (no JSON lines)")
+    return rows
+
+
 def _read_manifest(path: Path | None) -> dict:
     manifest = read_json(path) if path else {}
     if not isinstance(manifest, dict):
@@ -172,7 +180,8 @@ def build_report(
     A file that does not match its hash in the manifest is reported in
     run_info, never an error. Any optional file that does not exist leaves
     null in its place. Raises FileNotFoundError if records or validated is
-    missing, and ValueError if a file that exists has invalid content.
+    missing, and ValueError naming the file (and line) if a file that exists is empty or
+    has invalid content.
     """
     if run_dir is not None:
         folder = Path(run_dir)
@@ -196,8 +205,8 @@ def build_report(
     )
     note_file = _optional(records_path.parent / "NOTE.txt")
 
-    records, validated = read_jsonl(records_path), read_jsonl(validated_path)
-    items = {row["item_id"]: row for row in read_jsonl(items_file)} if items_file else None
+    records, validated = _read_rows(records_path), _read_rows(validated_path)
+    items = {row["item_id"]: row for row in _read_rows(items_file)} if items_file else None
     manifest = _read_manifest(manifest_file)
     claimed = claimed_accuracy(manifest, manifest_file)
     manifest_check = check_manifest(
@@ -251,7 +260,7 @@ def build_report(
             "validator": {
                 "status_counts": status_counts,
                 "summary": read_json(summary_file) if summary_file else None,
-                "handcheck_rows": len(read_jsonl(handcheck_file)) if handcheck_file else None,
+                "handcheck_rows": len(_read_rows(handcheck_file)) if handcheck_file else None,
             },
             "run_info": {
                 "run_id": manifest.get("run_id"),
