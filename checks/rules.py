@@ -1,0 +1,358 @@
+"""Rule-based mathematical and semantic preservation checks for Module 3."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from dataclasses import dataclass
+from typing import Any
+
+PROTECTED_MATH_PHRASES = (
+    "more than",
+    "less than",
+    "fewer than",
+    "as many as",
+    "times as",
+    "half",
+    "third",
+    "quarter",
+    "remainder",
+    "remaining",
+    "total",
+    "altogether",
+    "in all",
+    "per day",
+    "per hour",
+    "per week",
+    "per year",
+    "per dozen",
+    "each",
+    "every",
+)
+
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+def split_sentences(text: str) -> list[str]:
+    """Split a question into non-empty sentences while preserving punctuation."""
+    return [s.strip() for s in _SENTENCE_SPLIT_RE.split(text.strip()) if s.strip()]
+
+_ONES = {
+    "zero": 0,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+}
+
+_TENS = {
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
+
+_SCALES = {
+    "hundred": 100,
+    "thousand": 1000,
+    "million": 1_000_000,
+}
+
+_NUMBER_WORD_PATTERN = (
+    r"\b(?:"
+    r"zero|one|two|three|four|five|six|seven|eight|nine|ten|"
+    r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
+    r"hundred|thousand|million"
+    r")(?:\s*[-\s]\s*(?:"
+    r"one|two|three|four|five|six|seven|eight|nine|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
+    r"hundred|thousand|million"
+    r"))*\b"
+)
+
+_DIGIT_RE = re.compile(r"-?\$?\d[\d,]*(?:\.\d+)?%?")
+_FRACTION_RE = re.compile(r"(?<!\d)(-?\d+)\s*/\s*(\d+)(?!\d)")
+_WORD_NUM_RE = re.compile(_NUMBER_WORD_PATTERN, re.IGNORECASE)
+_PROPER_NOUN_RE = re.compile(r"(?<!^)(?<![.!?]\s)\b([A-Z][a-z]{2,})\b")
+_STRUCTURAL_INDEX_RE = re.compile(r"(?m)^(?:\s*\d+\.\s+|\s*Fact\s+\d+:\s*|\|\s*\d+\s*\|)")
+
+_KNOWN_NON_NAMES = {
+    "Janet",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+    "Windows",
+    "Given",
+    "Consider",
+    "Determine",
+    "Here",
+    "Based",
+    "Please",
+    "Ignore",
+    "During",
+    "How",
+    "What",
+    "When",
+    "Where",
+    "Why",
+    "Which",
+    "Then",
+    "Next",
+    "After",
+    "Before",
+    "The",
+    "She",
+    "His",
+    "Her",
+    "They",
+    "Fact",
+}
+
+_QUESTION_STARTERS = (
+    "how many",
+    "how much",
+    "what is",
+    "what are",
+    "what was",
+    "what were",
+    "find",
+    "calculate",
+    "determine",
+)
+
+
+@dataclass(frozen=True)
+class RuleCheckResult:
+    """Outcome of deterministic rule-based validation."""
+
+    passed: bool
+    status: str  # "passed" | "flagged" | "rejected"
+    reason: str
+    details: dict[str, Any]
+
+
+def _parse_number_words(phrase: str) -> float | None:
+    """Convert an English number-word phrase (e.g. 'twenty-five') to a float."""
+    tokens = re.split(r"[\s-]+", phrase.strip().lower())
+    if not tokens:
+        return None
+
+    total = 0
+    current = 0
+    for tok in tokens:
+        if tok in _ONES:
+            current += _ONES[tok]
+        elif tok in _TENS:
+            current += _TENS[tok]
+        elif tok == "hundred":
+            current = (current or 1) * 100
+        elif tok in ("thousand", "million"):
+            scale = _SCALES[tok]
+            total += (current or 1) * scale
+            current = 0
+        else:
+            return None
+    return float(total + current)
+
+
+def extract_normalized_numbers(text: str) -> Counter[float]:
+    """Extract all numeric quantities (digits, fractions, percentages, words) as floats."""
+    counts: Counter[float] = Counter()
+    cleaned = _STRUCTURAL_INDEX_RE.sub(" ", text)
+
+    # Extract fractions first (e.g. 1/2 -> 0.5) and remove them so digits aren't double-counted
+    def _consume_fraction(match: re.Match[str]) -> str:
+        num = float(match.group(1))
+        den = float(match.group(2))
+        if den != 0:
+            counts[round(num / den, 6)] += 1
+        return " "
+
+    cleaned = _FRACTION_RE.sub(_consume_fraction, cleaned)
+
+    for match in _DIGIT_RE.finditer(cleaned):
+        token = match.group(0)
+        is_percent = token.endswith("%")
+        raw = token.lstrip("$").rstrip("%").replace(",", "")
+        if raw.startswith("-$"):
+            raw = "-" + raw[2:]
+        try:
+            val = float(raw)
+            if is_percent:
+                val = round(val / 100.0, 6)
+            counts[val] += 1
+        except ValueError:
+            continue
+
+    for match in _WORD_NUM_RE.finditer(cleaned):
+        val = _parse_number_words(match.group(0))
+        if val is not None:
+            counts[val] += 1
+
+    return counts
+
+
+def _extract_question_focus(text: str) -> str:
+    """Extract the final question sentence or core interrogative clause."""
+    sentences = split_sentences(text)
+    for sent in reversed(sentences):
+        if "?" in sent:
+            return sent.lower().strip()
+    return sentences[-1].lower().strip() if sentences else ""
+
+
+def _question_type(question_sentence: str) -> str | None:
+    """Identify the interrogative type of a question sentence."""
+    for starter in _QUESTION_STARTERS:
+        if starter in question_sentence:
+            return starter
+    return None
+
+
+def _extract_proper_nouns(text: str) -> set[str]:
+    """Extract mid-sentence capitalized words likely to be person/place names."""
+    normalized = re.sub(r"\s+", " ", text.strip())
+    return {
+        m.group(1)
+        for m in _PROPER_NOUN_RE.finditer(normalized)
+        if m.group(1) not in _KNOWN_NON_NAMES
+    }
+
+
+def _check_protected_phrases(original: str, variant: str) -> list[str]:
+    """Return any protected mathematical relationship phrases missing in variant."""
+    orig_lower = original.lower()
+    var_lower = variant.lower()
+    missing = []
+    for phrase in PROTECTED_MATH_PHRASES + ("twice", "double", "triple"):
+        if phrase in orig_lower and phrase not in var_lower:
+            missing.append(phrase)
+    return missing
+
+
+def run_rule_checks(
+    original_question: str,
+    variant_question: str,
+    *,
+    is_stress_test: bool = False,
+) -> RuleCheckResult:
+    """Run deterministic mathematical and semantic preservation checks."""
+    orig_nums = extract_normalized_numbers(original_question)
+    var_nums = extract_normalized_numbers(variant_question)
+
+    # 1. Number and quantity preservation
+    if is_stress_test:
+        # Stress tests may add irrelevant context, but must not lose or alter
+        # any original numeric quantities.
+        missing_nums = orig_nums - var_nums
+        extra_nums = var_nums - orig_nums
+        if missing_nums:
+            return RuleCheckResult(
+                passed=False,
+                status="rejected",
+                reason=f"Stress-test variant dropped or altered original numbers: {dict(missing_nums)}.",
+                details={"missing_numbers": dict(missing_nums), "extra_numbers": dict(extra_nums)},
+            )
+        if extra_nums:
+            return RuleCheckResult(
+                passed=False,
+                status="rejected",
+                reason=(
+                    "Stress-test variant introduced extra numeric quantities that may "
+                    f"alter the mathematical problem: {dict(extra_nums)}."
+                ),
+                details={"extra_numbers": dict(extra_nums)},
+            )
+    else:
+        if orig_nums != var_nums:
+            return RuleCheckResult(
+                passed=False,
+                status="rejected",
+                reason=(
+                    f"Numeric quantities mismatch: original={dict(orig_nums)}, "
+                    f"variant={dict(var_nums)}."
+                ),
+                details={"original_numbers": dict(orig_nums), "variant_numbers": dict(var_nums)},
+            )
+
+    # 2. Protected mathematical relationship phrases
+    missing_phrases = _check_protected_phrases(original_question, variant_question)
+    if missing_phrases:
+        return RuleCheckResult(
+            passed=False,
+            status="rejected",
+            reason=f"Protected mathematical relationship phrase(s) missing: {', '.join(missing_phrases)}.",
+            details={"missing_phrases": missing_phrases},
+        )
+
+    # 3. Final question / interrogative preservation
+    orig_q = _extract_question_focus(original_question)
+    var_q = _extract_question_focus(variant_question)
+    orig_q_type = _question_type(orig_q)
+    var_q_type = _question_type(var_q)
+    if orig_q_type and var_q_type and orig_q_type != var_q_type:
+        # Allow equivalent question phrasings
+        equiv_much = orig_q_type == "how much" and "amount" in var_q
+        equiv_many = orig_q_type == "how many" and "number of" in var_q
+        if not (equiv_much or equiv_many):
+            return RuleCheckResult(
+                passed=False,
+                status="rejected",
+                reason=f"Final question type changed from '{orig_q_type}' to '{var_q_type}'.",
+                details={"original_question_type": orig_q_type, "variant_question_type": var_q_type},
+            )
+
+    # 4. Proper noun / entity consistency
+    orig_names = _extract_proper_nouns(original_question)
+    var_names = _extract_proper_nouns(variant_question)
+    if orig_names and not orig_names.issubset(var_names):
+        missing_names = sorted(orig_names - var_names)
+        return RuleCheckResult(
+            passed=False,
+            status="flagged",
+            reason=f"Entity/name difference detected (missing: {', '.join(missing_names)}); requires human review.",
+            details={"missing_names": missing_names},
+        )
+
+    return RuleCheckResult(
+        passed=True,
+        status="passed",
+        reason="All rule-based mathematical, relationship, and question checks passed.",
+        details={"numbers": dict(orig_nums)},
+    )
