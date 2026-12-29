@@ -1,0 +1,8 @@
+# Image-editing tests (twisttest/image). Install on top of requirements.txt:
+#   pip install -r requirements.txt -r requirements-image.txt
+numpy>=2,<3
+pillow>=11
+opencv-python-headless>=4.10
+# Label reading (OCR) and object counting, both on the CPU
+rapidocr>=3,<4
+onnxruntime>=1.19
