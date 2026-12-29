@@ -1,0 +1,682 @@
+{
+  "dataset_dir": "eval\\image_reliability\\dataset",
+  "total_cases": 24,
+  "valid_cases": 10,
+  "damaged_or_incorrect_cases": 14,
+  "ocr_clean_labels": {
+    "evaluated_products": 5,
+    "exact_word_match_rate": 1.0,
+    "cer": 0.0,
+    "wer": 0.0,
+    "per_product": [
+      {
+        "product_id": "shampoo",
+        "ref_text": "FRESH SHAMPOO 500ML",
+        "ocr_lines": [
+          "FRESH",
+          "SHAMPOO",
+          "500ML"
+        ],
+        "found_all_words": true,
+        "cer": 0.0,
+        "wer": 0.0
+      },
+      {
+        "product_id": "coffee",
+        "ref_text": "RIVER COFFEE DARK ROAST",
+        "ocr_lines": [
+          "RIVER",
+          "COFFEE",
+          "DARK ROAST"
+        ],
+        "found_all_words": true,
+        "cer": 0.0,
+        "wer": 0.0
+      },
+      {
+        "product_id": "cream",
+        "ref_text": "DAILY CREAM SPF 30",
+        "ocr_lines": [
+          "DAILY",
+          "CREAM",
+          "SPF 30"
+        ],
+        "found_all_words": true,
+        "cer": 0.0,
+        "wer": 0.0
+      },
+      {
+        "product_id": "juice",
+        "ref_text": "SUNNY JUICE 1 LITRE",
+        "ocr_lines": [
+          "SUNNY",
+          "JUICE",
+          "1 LITRE"
+        ],
+        "found_all_words": true,
+        "cer": 0.0,
+        "wer": 0.0
+      },
+      {
+        "product_id": "tea",
+        "ref_text": "MASALA TEA 250G",
+        "ocr_lines": [
+          "MASALA",
+          "TEA",
+          "250G"
+        ],
+        "found_all_words": true,
+        "cer": 0.0,
+        "wer": 0.0
+      }
+    ]
+  },
+  "code_preservation_metrics": {
+    "tp": 9,
+    "fp": 0,
+    "tn": 13,
+    "fn": 1,
+    "precision": 1.0,
+    "recall": 0.9,
+    "f1_score": 0.9474,
+    "false_positive_rate": 0.0,
+    "accuracy": 0.9565
+  },
+  "code_preservation_extra": {
+    "unlocatable_on_valid": 0,
+    "expected_unlocatable_returned_none": 1,
+    "expected_unlocatable_other": 0
+  },
+  "add_text_accuracy_metrics": {
+    "tp": 3,
+    "fp": 0,
+    "tn": 1,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "false_positive_rate": 0.0,
+    "accuracy": 1.0
+  },
+  "verdict_aggregation_with_stub_judge_metrics": {
+    "tp": 13,
+    "fp": 0,
+    "tn": 10,
+    "fn": 1,
+    "precision": 1.0,
+    "recall": 0.9286,
+    "f1_score": 0.963,
+    "false_positive_rate": 0.0,
+    "accuracy": 0.9583
+  },
+  "object_counting_status": "not_evaluated (YOLOX model file not present locally; no uncontrolled download performed)",
+  "live_ai_judge_status": "not_evaluated (no live API credentials configured)",
+  "cases": [
+    {
+      "case_id": "VALID-PLACE-shampoo",
+      "product_id": "shampoo",
+      "failure_type": "valid_place_scale",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 153,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 4.8,
+        "structure": 0.861,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless move/scale onto textured background."
+    },
+    {
+      "case_id": "VALID-PLACE-coffee",
+      "product_id": "coffee",
+      "failure_type": "valid_place_scale",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 169,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 3.4,
+        "structure": 0.937,
+        "label_words": 4,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless move/scale onto textured background."
+    },
+    {
+      "case_id": "VALID-PLACE-cream",
+      "product_id": "cream",
+      "failure_type": "valid_place_scale",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 132,
+        "stretch": 1.002,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 2.5,
+        "structure": 0.963,
+        "label_words": 4,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless move/scale onto textured background."
+    },
+    {
+      "case_id": "VALID-PLACE-juice",
+      "product_id": "juice",
+      "failure_type": "valid_place_scale",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 107,
+        "stretch": 1.005,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 4.0,
+        "structure": 0.792,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless move/scale onto textured background."
+    },
+    {
+      "case_id": "VALID-ROTATE-shampoo",
+      "product_id": "shampoo",
+      "failure_type": "valid_rotate",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 134,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 4.7,
+        "structure": 0.865,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless 12-degree rotation."
+    },
+    {
+      "case_id": "VALID-WARM-coffee",
+      "product_id": "coffee",
+      "failure_type": "valid_warm_light",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 171,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 9.2,
+        "patch": 5.6,
+        "structure": 0.932,
+        "label_words": 4,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless warm lighting cast."
+    },
+    {
+      "case_id": "VALID-DIM-tea",
+      "product_id": "tea",
+      "failure_type": "valid_dim_light",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 116,
+        "stretch": 1.0,
+        "visible": 1.0,
+        "tint": 3.7,
+        "patch": 12.8,
+        "structure": 0.92,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless dimmer lighting (70%)."
+    },
+    {
+      "case_id": "VALID-JPEG-cream",
+      "product_id": "cream",
+      "failure_type": "valid_jpeg",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 121,
+        "stretch": 1.002,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 3.1,
+        "structure": 0.963,
+        "label_words": 4,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless JPEG compression (q=70)."
+    },
+    {
+      "case_id": "VALID-NOISE-juice",
+      "product_id": "juice",
+      "failure_type": "valid_mild_noise",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 112,
+        "stretch": 1.004,
+        "visible": 1.0,
+        "tint": 0.1,
+        "patch": 4.1,
+        "structure": 0.791,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless mild sensor noise (sigma=4)."
+    },
+    {
+      "case_id": "VALID-ADDTEXT-tea",
+      "product_id": "tea",
+      "failure_type": "valid_add_text",
+      "gt_preservation": "pass",
+      "gt_usable": true,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 104,
+        "stretch": 1.003,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 2.6,
+        "structure": 0.957,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": "pass",
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Harmless edit with requested text 'SALE' accurately added."
+    },
+    {
+      "case_id": "FAIL-STRETCH-shampoo",
+      "product_id": "shampoo",
+      "failure_type": "shape_stretch",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "shape changed: stretched 40% in one direction"
+      ],
+      "pres_measures": {
+        "matches": 54,
+        "stretch": 1.404,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 5.0,
+        "structure": 0.868,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Product stretched horizontally (~1.39x aspect distortion)."
+    },
+    {
+      "case_id": "FAIL-CUTOFF-coffee",
+      "product_id": "coffee",
+      "failure_type": "cut_off",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 164,
+        "stretch": 1.001,
+        "visible": 0.983,
+        "tint": 0.0,
+        "patch": 2.9,
+        "structure": 0.901,
+        "label_words": 4,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": null,
+      "note": "Product shifted far right, cutting off a large share."
+    },
+    {
+      "case_id": "FAIL-DUPLICATE-tea",
+      "product_id": "tea",
+      "failure_type": "duplicate_product",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "the product appears more than once"
+      ],
+      "pres_measures": {
+        "matches": 40,
+        "stretch": 1.004,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 3.5,
+        "structure": 0.956,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Two copies of the product appear in output."
+    },
+    {
+      "case_id": "FAIL-MISSING-cream",
+      "product_id": "cream",
+      "failure_type": "missing_product",
+      "gt_preservation": "unlocatable",
+      "gt_usable": false,
+      "pres_status": null,
+      "pres_reasons": [
+        "the product could not be located by matching details"
+      ],
+      "pres_measures": {
+        "matches": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Product completely missing (blank background)."
+    },
+    {
+      "case_id": "FAIL-RECOLOUR-shampoo",
+      "product_id": "shampoo",
+      "failure_type": "recolour_body",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "product colour changed (difference 35, limit 20)"
+      ],
+      "pres_measures": {
+        "matches": 155,
+        "stretch": 1.003,
+        "visible": 1.0,
+        "tint": 34.7,
+        "patch": 69.5,
+        "structure": 0.903,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Entire product body recoloured (channel swap)."
+    },
+    {
+      "case_id": "FAIL-PATCH-coffee",
+      "product_id": "coffee",
+      "failure_type": "recolour_patch",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "part of the product changed colour (difference 56, limit 26)"
+      ],
+      "pres_measures": {
+        "matches": 168,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 0.2,
+        "patch": 56.2,
+        "structure": 0.899,
+        "label_words": 4,
+        "label_words_missing": 0
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Top 25% of product painted bright red."
+    },
+    {
+      "case_id": "FAIL-BLUR-LABEL-juice",
+      "product_id": "juice",
+      "failure_type": "smear_label",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "label word \"JUICE\" is missing or unreadable",
+        "label word \"LITRE\" is missing or unreadable"
+      ],
+      "pres_measures": {
+        "matches": 42,
+        "stretch": 1.026,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 6.9,
+        "structure": 0.713,
+        "label_words": 3,
+        "label_words_missing": 2
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Label area smeared with Gaussian blur (sigma=9)."
+    },
+    {
+      "case_id": "FAIL-LABEL-TYPO-shampoo",
+      "product_id": "shampoo",
+      "failure_type": "label_text_typo",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "label reads \"SHAMPOQ\", expected \"SHAMPOO\""
+      ],
+      "pres_measures": {
+        "matches": 153,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 4.8,
+        "structure": 0.861,
+        "label_words": 3,
+        "label_words_missing": 1
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Single letter corrupted on label: SHAMPOO -> SHAMPOQ."
+    },
+    {
+      "case_id": "FAIL-LABEL-MISSING-coffee",
+      "product_id": "coffee",
+      "failure_type": "label_text_missing",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "label word \"COFFEE\" is missing or unreadable"
+      ],
+      "pres_measures": {
+        "matches": 124,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 5.6,
+        "structure": 0.858,
+        "label_words": 4,
+        "label_words_missing": 1
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Middle label word 'COFFEE' erased."
+    },
+    {
+      "case_id": "FAIL-LABEL-VALUE-shampoo",
+      "product_id": "shampoo",
+      "failure_type": "label_text_wrong_value",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "label reads \"250ML\", expected \"500ML\""
+      ],
+      "pres_measures": {
+        "matches": 139,
+        "stretch": 1.004,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 5.0,
+        "structure": 0.854,
+        "label_words": 3,
+        "label_words_missing": 1
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Label volume changed: 500ML -> 250ML."
+    },
+    {
+      "case_id": "FAIL-LABEL-CORRUPT-coffee",
+      "product_id": "coffee",
+      "failure_type": "label_text_corrupted",
+      "gt_preservation": "fail",
+      "gt_usable": false,
+      "pres_status": "fail",
+      "pres_reasons": [
+        "label reads \"COFFFE\", expected \"COFFEE\""
+      ],
+      "pres_measures": {
+        "matches": 151,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 3.2,
+        "structure": 0.934,
+        "label_words": 4,
+        "label_words_missing": 1
+      },
+      "add_text_status": null,
+      "add_text_reason": "",
+      "combined_usable_with_stub_judge": false,
+      "note": "Corrupted label word: COFFEE -> COFFFE."
+    },
+    {
+      "case_id": "FAIL-ADDTEXT-MISSING-tea",
+      "product_id": "tea",
+      "failure_type": "add_text_missing",
+      "gt_preservation": "pass",
+      "gt_usable": false,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 112,
+        "stretch": 1.001,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 2.8,
+        "structure": 0.96,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": "fail",
+      "add_text_reason": "added text reads \"MASALA\", expected \"SALE\"",
+      "combined_usable_with_stub_judge": false,
+      "note": "Requested added text 'SALE' omitted completely."
+    },
+    {
+      "case_id": "FAIL-ADDTEXT-TYPO-tea",
+      "product_id": "tea",
+      "failure_type": "add_text_misspelled",
+      "gt_preservation": "pass",
+      "gt_usable": false,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 108,
+        "stretch": 1.003,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 2.6,
+        "structure": 0.958,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": "fail",
+      "add_text_reason": "added text reads \"SAEL\", expected \"SALE\"",
+      "combined_usable_with_stub_judge": false,
+      "note": "Requested added text 'SALE' misspelled as 'SAEL'."
+    },
+    {
+      "case_id": "FAIL-ADDTEXT-PARTIAL-tea",
+      "product_id": "tea",
+      "failure_type": "add_text_partial",
+      "gt_preservation": "pass",
+      "gt_usable": false,
+      "pres_status": "pass",
+      "pres_reasons": [],
+      "pres_measures": {
+        "matches": 107,
+        "stretch": 1.002,
+        "visible": 1.0,
+        "tint": 0.0,
+        "patch": 2.6,
+        "structure": 0.958,
+        "label_words": 3,
+        "label_words_missing": 0
+      },
+      "add_text_status": "fail",
+      "add_text_reason": "added text reads \"MASALA\", expected \"BIG SALE\"",
+      "combined_usable_with_stub_judge": false,
+      "note": "Requested 'BIG SALE', only 'BIG' rendered."
+    }
+  ]
+}

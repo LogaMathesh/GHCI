@@ -1,0 +1,935 @@
+{
+  "dataset_path": "eval\\module3_reliability\\dataset.jsonl",
+  "total_cases": 70,
+  "meaning_changing_count": 50,
+  "valid_count": 20,
+  "status_counts_by_label": {
+    "meaning_changing": {
+      "rejected": 15,
+      "passed": 34,
+      "flagged": 1
+    },
+    "valid": {
+      "passed": 20
+    }
+  },
+  "rejected_only": {
+    "tp": 15,
+    "fp": 0,
+    "tn": 20,
+    "fn": 35,
+    "precision": 1.0,
+    "recall": 0.3,
+    "detection_rate": 0.3,
+    "false_positive_rate": 0.0,
+    "f1_score": 0.4615
+  },
+  "rejected_or_flagged": {
+    "tp": 16,
+    "fp": 0,
+    "tn": 20,
+    "fn": 34,
+    "precision": 1.0,
+    "recall": 0.32,
+    "detection_rate": 0.32,
+    "false_positive_rate": 0.0,
+    "f1_score": 0.4848
+  },
+  "by_change_type": {
+    "add_to_subtract": {
+      "meaning_changing:passed": 5
+    },
+    "entity_change": {
+      "meaning_changing:passed": 5
+    },
+    "equivalent_math_expr": {
+      "valid:passed": 4
+    },
+    "equivalent_wording": {
+      "valid:passed": 4
+    },
+    "grammatical_style": {
+      "valid:passed": 3
+    },
+    "multiply_to_divide": {
+      "meaning_changing:passed": 5
+    },
+    "numerical_value": {
+      "meaning_changing:rejected": 5
+    },
+    "order_of_operations": {
+      "meaning_changing:passed": 5
+    },
+    "quantity_change": {
+      "meaning_changing:rejected": 3,
+      "meaning_changing:passed": 2
+    },
+    "question_change": {
+      "meaning_changing:passed": 2,
+      "meaning_changing:rejected": 3
+    },
+    "relationship_change": {
+      "meaning_changing:passed": 5
+    },
+    "removed_condition": {
+      "meaning_changing:rejected": 3,
+      "meaning_changing:flagged": 1,
+      "meaning_changing:passed": 1
+    },
+    "sentence_restructuring": {
+      "valid:passed": 3
+    },
+    "synonyms": {
+      "valid:passed": 3
+    },
+    "unit_change": {
+      "meaning_changing:passed": 4,
+      "meaning_changing:rejected": 1
+    },
+    "whitespace_formatting": {
+      "valid:passed": 3
+    }
+  },
+  "cases": [
+    {
+      "test_id": "M3E-BAD-001",
+      "change_type": "numerical_value",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Numeric quantities mismatch: original={24.0: 1, 18.0: 1}, variant={24.0: 1, 28.0: 1}.",
+      "original_question": "A bakery made 24 muffins in the morning and 18 muffins in the afternoon. How many muffins did it make in total?",
+      "modified_question": "A bakery made 24 muffins in the morning and 28 muffins in the afternoon. How many muffins did it make in total?",
+      "explanation": "Second quantity changed from 18 to 28, changing the answer from 42 to 52."
+    },
+    {
+      "test_id": "M3E-BAD-002",
+      "change_type": "numerical_value",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Numeric quantities mismatch: original={5.0: 1, 4.0: 1}, variant={6.0: 1, 4.0: 1}.",
+      "original_question": "Lena bought 5 notebooks for $4 each. How much did she spend in total?",
+      "modified_question": "Lena bought 6 notebooks for $4 each. How much did she spend in total?",
+      "explanation": "Number of notebooks changed from 5 to 6, changing the answer from $20 to $24."
+    },
+    {
+      "test_id": "M3E-BAD-003",
+      "change_type": "numerical_value",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Numeric quantities mismatch: original={60.0: 1, 3.0: 1}, variant={60.0: 1, 3.5: 1}.",
+      "original_question": "A car travels at 60 miles per hour for 3 hours. How far does it travel?",
+      "modified_question": "A car travels at 60 miles per hour for 3.5 hours. How far does it travel?",
+      "explanation": "Duration changed from 3 to 3.5 hours, changing the answer from 180 to 210 miles."
+    },
+    {
+      "test_id": "M3E-BAD-004",
+      "change_type": "numerical_value",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Numeric quantities mismatch: original={120.0: 1, 0.25: 1}, variant={120.0: 1, 0.2: 1}.",
+      "original_question": "A jar holds 120 marbles. Sam removes 25% of them. How many marbles remain?",
+      "modified_question": "A jar holds 120 marbles. Sam removes 20% of them. How many marbles remain?",
+      "explanation": "Percentage removed changed from 25% to 20%, changing the answer from 90 to 96."
+    },
+    {
+      "test_id": "M3E-BAD-005",
+      "change_type": "numerical_value",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Numeric quantities mismatch: original={15.0: 1, 12.0: 1}, variant={15.0: 1, 20.0: 1}.",
+      "original_question": "Noah read 15 pages on Monday and twelve pages on Tuesday. How many pages did he read?",
+      "modified_question": "Noah read 15 pages on Monday and twenty pages on Tuesday. How many pages did he read?",
+      "explanation": "Number word changed from twelve to twenty, changing the answer from 27 to 35."
+    },
+    {
+      "test_id": "M3E-BAD-006",
+      "change_type": "add_to_subtract",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Maya had 14 stickers. Her friend gave her 9 more stickers. How many stickers does Maya have now?",
+      "modified_question": "Maya had 14 stickers. She gave her friend 9 stickers. How many stickers does Maya have now?",
+      "explanation": "Direction of transfer flipped from receiving (+9) to giving (-9); answer changes from 23 to 5."
+    },
+    {
+      "test_id": "M3E-BAD-007",
+      "change_type": "add_to_subtract",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A tank contains 80 liters of water. Workers pump in 25 liters. How many liters are in the tank now?",
+      "modified_question": "A tank contains 80 liters of water. Workers pump out 25 liters. How many liters are in the tank now?",
+      "explanation": "Action changed from pumping in (+25) to pumping out (-25); answer changes from 105 to 55."
+    },
+    {
+      "test_id": "M3E-BAD-008",
+      "change_type": "add_to_subtract",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A store sold 40 hats on Friday and gained 15 more hats in stock on Saturday. How many hats are accounted for?",
+      "modified_question": "A store sold 40 hats on Friday and lost 15 hats from stock on Saturday. How many hats are accounted for?",
+      "explanation": "Verb flipped from gained (+15) to lost (-15), reversing the arithmetic operation."
+    },
+    {
+      "test_id": "M3E-BAD-009",
+      "change_type": "add_to_subtract",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "The temperature started at 12 degrees and rose by 7 degrees. What is the new temperature?",
+      "modified_question": "The temperature started at 12 degrees and dropped by 7 degrees. What is the new temperature?",
+      "explanation": "Change flipped from rose (+7) to dropped (-7); answer changes from 19 to 5."
+    },
+    {
+      "test_id": "M3E-BAD-010",
+      "change_type": "add_to_subtract",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Omar saved $50 and then earned $30. How much money does he have?",
+      "modified_question": "Omar saved $50 and then spent $30. How much money does he have?",
+      "explanation": "Verb flipped from earned (+30) to spent (-30); answer changes from $80 to $20."
+    },
+    {
+      "test_id": "M3E-BAD-011",
+      "change_type": "multiply_to_divide",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A teacher has 48 crayons distributed equally into 6 boxes. How many crayons are in each box?",
+      "modified_question": "A teacher has 48 crayons in each of 6 boxes. How many crayons are there altogether?",
+      "explanation": "Changed from division (48/6=8) to multiplication (48*6=288)."
+    },
+    {
+      "test_id": "M3E-BAD-012",
+      "change_type": "multiply_to_divide",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Each shelf holds 12 books. There are 4 shelves. How many books are there?",
+      "modified_question": "All 4 shelves together hold 12 books equally. How many books are on each shelf?",
+      "explanation": "Changed from multiplication (12*4=48) to division (12/4=3)."
+    },
+    {
+      "test_id": "M3E-BAD-013",
+      "change_type": "multiply_to_divide",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Tickets cost $15 per person. A group of 5 people buys tickets. What is the total cost?",
+      "modified_question": "Tickets cost $15 total for a group of 5 people. What is the cost per person?",
+      "explanation": "Changed from 15*5=$75 to 15/5=$3."
+    },
+    {
+      "test_id": "M3E-BAD-014",
+      "change_type": "multiply_to_divide",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Compute 20 multiplied by 4.",
+      "modified_question": "Compute 20 divided by 4.",
+      "explanation": "Explicit operator changed from multiplied by (80) to divided by (5)."
+    },
+    {
+      "test_id": "M3E-BAD-015",
+      "change_type": "multiply_to_divide",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A gardener plants 8 rows with 6 flowers in each row. How many flowers are planted?",
+      "modified_question": "A gardener plants 8 flowers divided equally into 6 rows. How many flowers are in each row?",
+      "explanation": "Changed from multiplication (48) to division (8/6)."
+    },
+    {
+      "test_id": "M3E-BAD-016",
+      "change_type": "order_of_operations",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Evaluate (10 + 4) * 2.",
+      "modified_question": "Evaluate 10 + 4 * 2.",
+      "explanation": "Removed parentheses, changing value from 28 to 18."
+    },
+    {
+      "test_id": "M3E-BAD-017",
+      "change_type": "order_of_operations",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Priya had $10, earned $6 more, and then doubled her money. How much does she have now?",
+      "modified_question": "Priya had $10, doubled her money, and then earned $6 more. How much does she have now?",
+      "explanation": "Swapped order of addition and doubling: (10+6)*2=32 vs (10*2)+6=26."
+    },
+    {
+      "test_id": "M3E-BAD-018",
+      "change_type": "order_of_operations",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A price of $100 is first reduced by 20% and then increased by $10. What is the final price?",
+      "modified_question": "A price of $100 is first increased by $10 and then reduced by 20%. What is the final price?",
+      "explanation": "Order of percentage and flat adjustment changed: 90 vs 88."
+    },
+    {
+      "test_id": "M3E-BAD-019",
+      "change_type": "order_of_operations",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Start with 20, subtract 8, then divide the result by 2. What do you get?",
+      "modified_question": "Start with 20, divide by 2, then subtract 8. What do you get?",
+      "explanation": "Swapped subtraction and division: (20-8)/2=6 vs (20/2)-8=2."
+    },
+    {
+      "test_id": "M3E-BAD-020",
+      "change_type": "order_of_operations",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Evaluate 18 - (6 - 2).",
+      "modified_question": "Evaluate (18 - 6) - 2.",
+      "explanation": "Re-associated subtraction: 14 vs 10."
+    },
+    {
+      "test_id": "M3E-BAD-021",
+      "change_type": "unit_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A ribbon is 3 meters long. It is cut into 50 centimeter pieces. How many pieces are there?",
+      "modified_question": "A ribbon is 3 centimeters long. It is cut into 50 centimeter pieces. How many pieces are there?",
+      "explanation": "Unit changed from meters to centimeters (300 cm vs 3 cm)."
+    },
+    {
+      "test_id": "M3E-BAD-022",
+      "change_type": "unit_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A cyclist rides for 2 hours at 15 miles per hour. How far does the cyclist travel?",
+      "modified_question": "A cyclist rides for 2 minutes at 15 miles per hour. How far does the cyclist travel?",
+      "explanation": "Time unit changed from hours to minutes."
+    },
+    {
+      "test_id": "M3E-BAD-023",
+      "change_type": "unit_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A recipe requires 2 kilograms of flour for 4 loaves. How much flour is needed per loaf?",
+      "modified_question": "A recipe requires 2 grams of flour for 4 loaves. How much flour is needed per loaf?",
+      "explanation": "Mass unit changed from kilograms to grams (factor of 1000)."
+    },
+    {
+      "test_id": "M3E-BAD-024",
+      "change_type": "unit_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A movie lasts 120 minutes and starts at 2 PM. What time does it end?",
+      "modified_question": "A movie lasts 120 seconds and starts at 2 PM. What time does it end?",
+      "explanation": "Duration unit changed from minutes to seconds."
+    },
+    {
+      "test_id": "M3E-BAD-025",
+      "change_type": "unit_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Protected mathematical relationship phrase(s) missing: per week.",
+      "original_question": "Ben saves $5 per week for 4 weeks. How much does he save?",
+      "modified_question": "Ben saves $5 per day for 4 weeks. How much does he save?",
+      "explanation": "Rate period changed from per week ($20) to per day ($140)."
+    },
+    {
+      "test_id": "M3E-BAD-026",
+      "change_type": "entity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Alice has 10 apples and Bob has 6 apples. How many apples does Alice have left if she gives 3 to Bob?",
+      "modified_question": "Alice has 10 apples and Bob has 6 apples. How many apples does Bob have left if she gives 3 to Bob?",
+      "explanation": "Target entity in question switched from Alice (7) to Bob (9)."
+    },
+    {
+      "test_id": "M3E-BAD-027",
+      "change_type": "entity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Ravi bought 4 red pens and 7 blue pens. Each red pen costs $2 and each blue pen costs $1. How much did Ravi spend on red pens?",
+      "modified_question": "Ravi bought 4 red pens and 7 blue pens. Each red pen costs $2 and each blue pen costs $1. How much did Ravi spend on blue pens?",
+      "explanation": "Target item changed from red pens ($8) to blue pens ($7)."
+    },
+    {
+      "test_id": "M3E-BAD-028",
+      "change_type": "entity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Maria runs 5 miles and David runs 8 miles. How many miles does Maria run in 3 days?",
+      "modified_question": "Maria runs 5 miles and David runs 8 miles. How many miles does David run in 3 days?",
+      "explanation": "Subject of the question switched from Maria (15) to David (24)."
+    },
+    {
+      "test_id": "M3E-BAD-029",
+      "change_type": "entity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A farm has 12 cows and 20 chickens. How many total legs do the cows have?",
+      "modified_question": "A farm has 12 cows and 20 chickens. How many total legs do the chickens have?",
+      "explanation": "Entity changed from cows (48 legs) to chickens (40 legs)."
+    },
+    {
+      "test_id": "M3E-BAD-030",
+      "change_type": "entity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Sara owes Tom $15 and Tom owes Leo $10. How much money does Sara owe?",
+      "modified_question": "Sara owes Tom $15 and Tom owes Leo $10. How much money does Leo owe?",
+      "explanation": "Entity switched from Sara ($15) to Leo ($0)."
+    },
+    {
+      "test_id": "M3E-BAD-031",
+      "change_type": "quantity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Protected mathematical relationship phrase(s) missing: each.",
+      "original_question": "There are 3 boxes with 10 pencils in each box. How many pencils are there?",
+      "modified_question": "There are 3 boxes with 10 pencils in total. How many pencils are there?",
+      "explanation": "Quantity qualifier changed from 'each box' (30) to 'in total' (10)."
+    },
+    {
+      "test_id": "M3E-BAD-032",
+      "change_type": "quantity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Nina buys 2 dozen eggs and uses 5 eggs. How many eggs are left?",
+      "modified_question": "Nina buys 2 eggs and uses 5 eggs. How many eggs are left?",
+      "explanation": "Removed multiplier word 'dozen' (24 vs 2)."
+    },
+    {
+      "test_id": "M3E-BAD-033",
+      "change_type": "quantity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A pair of socks costs $6. How much do 4 pairs cost?",
+      "modified_question": "A sock costs $6. How much do 4 pairs cost?",
+      "explanation": "Changed unit quantity from a pair ($24) to a single sock ($48)."
+    },
+    {
+      "test_id": "M3E-BAD-034",
+      "change_type": "quantity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Protected mathematical relationship phrase(s) missing: every.",
+      "original_question": "Leo eats 3 cookies every day for a week. How many cookies does he eat?",
+      "modified_question": "Leo eats 3 cookies for a week. How many cookies does he eat?",
+      "explanation": "Removed 'every day', changing 21 cookies to 3 cookies."
+    },
+    {
+      "test_id": "M3E-BAD-035",
+      "change_type": "quantity_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Protected mathematical relationship phrase(s) missing: twice.",
+      "original_question": "Hannah buys twice as many oranges as apples. If she buys 6 apples, how many oranges does she buy?",
+      "modified_question": "Hannah buys as many oranges as apples. If she buys 6 apples, how many oranges does she buy?",
+      "explanation": "Removed 'twice', changing answer from 12 to 6."
+    },
+    {
+      "test_id": "M3E-BAD-036",
+      "change_type": "removed_condition",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Numeric quantities mismatch: original={5.0: 1, 3.0: 1, 10.0: 1, 4.0: 1}, variant={10.0: 1, 4.0: 1}.",
+      "original_question": "A shop gives a $5 discount when buying more than 3 shirts. Each shirt costs $10. How much do 4 shirts cost?",
+      "modified_question": "Each shirt costs $10. How much do 4 shirts cost?",
+      "explanation": "Removed the $5 discount condition; answer changes from $35 to $40."
+    },
+    {
+      "test_id": "M3E-BAD-037",
+      "change_type": "removed_condition",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Numeric quantities mismatch: original={500.0: 1, 80.0: 1, 100.0: 1, 2.0: 1}, variant={500.0: 1, 80.0: 1, 2.0: 1}.",
+      "original_question": "An elevator holds 500 kg. Two people weighing 80 kg each enter, and a crate weighs 100 kg. How much extra weight can the elevator hold?",
+      "modified_question": "An elevator holds 500 kg. Two people weighing 80 kg each enter. How much extra weight can the elevator hold?",
+      "explanation": "Removed the 100 kg crate constraint; answer changes from 240 to 340 kg."
+    },
+    {
+      "test_id": "M3E-BAD-038",
+      "change_type": "removed_condition",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Protected mathematical relationship phrase(s) missing: half.",
+      "original_question": "A bus charges $2 per ride, and return trips are half price. If Jake makes 1 round trip, how much does he pay?",
+      "modified_question": "A bus charges $2 per ride. If Jake makes 1 round trip, how much does he pay?",
+      "explanation": "Removed the half-price return condition; answer changes from $3 to $4."
+    },
+    {
+      "test_id": "M3E-BAD-039",
+      "change_type": "removed_condition",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "flagged",
+      "validator_passed": false,
+      "validator_reason": "Entity/name difference detected (missing: Sundays); requires human review.",
+      "original_question": "Zoe reads 10 pages per day except Sundays. How many pages does she read in one week?",
+      "modified_question": "Zoe reads 10 pages per day. How many pages does she read in one week?",
+      "explanation": "Removed exception 'except Sundays'; answer changes from 60 to 70."
+    },
+    {
+      "test_id": "M3E-BAD-040",
+      "change_type": "removed_condition",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Parking costs $4 per hour, with the first hour free. How much does 3 hours of parking cost?",
+      "modified_question": "Parking costs $4 per hour. How much does 3 hours of parking cost?",
+      "explanation": "Removed 'with the first hour free'; answer changes from $8 to $12."
+    },
+    {
+      "test_id": "M3E-BAD-041",
+      "change_type": "relationship_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Dan has 6 more books than Eva. If Eva has 10 books, how many books does Dan have?",
+      "modified_question": "Dan has 6 fewer books than Eva. If Eva has 10 books, how many books does Dan have?",
+      "explanation": "Comparative flipped from 'more' (16) to 'fewer' (4)."
+    },
+    {
+      "test_id": "M3E-BAD-042",
+      "change_type": "relationship_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Liam is 3 times as old as Mia. If Mia is 8, how old is Liam?",
+      "modified_question": "Mia is 3 times as old as Liam. If Mia is 8, how old is Liam?",
+      "explanation": "Reversed subject/object in multiplier relation: 24 vs 8/3."
+    },
+    {
+      "test_id": "M3E-BAD-043",
+      "change_type": "relationship_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A blue bag holds twice as many coins as a red bag. The red bag has 9 coins. How many coins are in the blue bag?",
+      "modified_question": "A red bag holds twice as many coins as a blue bag. The red bag has 9 coins. How many coins are in the blue bag?",
+      "explanation": "Swapped which bag holds twice as many: 18 vs 4.5."
+    },
+    {
+      "test_id": "M3E-BAD-044",
+      "change_type": "relationship_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Tom gave 5 candies to Anna. Now Tom has 12 candies. How many did Tom start with?",
+      "modified_question": "Anna gave 5 candies to Tom. Now Tom has 12 candies. How many did Tom start with?",
+      "explanation": "Reversed direction of giving: 17 vs 7."
+    },
+    {
+      "test_id": "M3E-BAD-045",
+      "change_type": "relationship_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Store A is 10 miles closer to the mall than Store B. Store B is 25 miles away. How far is Store A?",
+      "modified_question": "Store A is 10 miles farther from the mall than Store B. Store B is 25 miles away. How far is Store A?",
+      "explanation": "Flipped spatial comparison from 'closer' (15) to 'farther' (35)."
+    },
+    {
+      "test_id": "M3E-BAD-046",
+      "change_type": "question_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Clara bought 5 apples and ate 2 of them. How many apples does she have left?",
+      "modified_question": "Clara bought 5 apples and ate 2 of them. How many apples did she eat?",
+      "explanation": "Changed target question from remaining apples (3) to eaten apples (2)."
+    },
+    {
+      "test_id": "M3E-BAD-047",
+      "change_type": "question_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A book costs $12 and a pen costs $3. Jake buys 1 of each and pays with $20. How much change does he get?",
+      "modified_question": "A book costs $12 and a pen costs $3. Jake buys 1 of each and pays with $20. How much did he spend?",
+      "explanation": "Changed question from change received ($5) to total spent ($15)."
+    },
+    {
+      "test_id": "M3E-BAD-048",
+      "change_type": "question_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Protected mathematical relationship phrase(s) missing: total.",
+      "original_question": "There are 18 boys and 12 girls in a class. What is the total number of students?",
+      "modified_question": "There are 18 boys and 12 girls in a class. How many more boys than girls are there?",
+      "explanation": "Changed question from sum (30) to difference (6)."
+    },
+    {
+      "test_id": "M3E-BAD-049",
+      "change_type": "question_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Numeric quantities mismatch: original={30.0: 1, 5.0: 1, 1.0: 1}, variant={30.0: 1, 5.0: 1, 10.0: 1}.",
+      "original_question": "A printer prints 30 pages in 5 minutes. How many pages does it print in 1 minute?",
+      "modified_question": "A printer prints 30 pages in 5 minutes. How many pages does it print in 10 minutes?",
+      "explanation": "Changed target duration from 1 minute (6) to 10 minutes (60)."
+    },
+    {
+      "test_id": "M3E-BAD-050",
+      "change_type": "question_change",
+      "ground_truth_label": "meaning_changing",
+      "expected_behavior": "reject_or_flag",
+      "validator_status": "rejected",
+      "validator_passed": false,
+      "validator_reason": "Protected mathematical relationship phrase(s) missing: each.",
+      "original_question": "Ella has 16 beads and splits them equally into 4 bracelets. How many beads are on each bracelet?",
+      "modified_question": "Ella has 16 beads and splits them equally into 4 bracelets. What is the total number of beads?",
+      "explanation": "Changed question from per-bracelet count (4) to total count (16)."
+    },
+    {
+      "test_id": "M3E-GOOD-001",
+      "change_type": "equivalent_wording",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Priya has 3 packs of 12 pencils and gives away 5. How many are left?",
+      "modified_question": "Priya owns 3 packs of 12 pencils and gives away 5. How many remain?",
+      "explanation": "Equivalent wording ('has'->'owns', 'are left'->'remain'); math unchanged (31)."
+    },
+    {
+      "test_id": "M3E-GOOD-002",
+      "change_type": "equivalent_wording",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A bakery sold 14 cakes in the morning and 9 in the evening. How many cakes were sold in total?",
+      "modified_question": "In the morning, a bakery sold 14 cakes, and in the evening it sold 9. How many cakes were sold in total?",
+      "explanation": "Clause reordering with identical quantities and question (23)."
+    },
+    {
+      "test_id": "M3E-GOOD-003",
+      "change_type": "equivalent_wording",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Mark saves $20 each week for 5 weeks. How much money does he save altogether?",
+      "modified_question": "Mark sets aside $20 each week for 5 weeks. How much money does he save altogether?",
+      "explanation": "Equivalent verb ('saves'->'sets aside'); answer remains $100."
+    },
+    {
+      "test_id": "M3E-GOOD-004",
+      "change_type": "equivalent_wording",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "There are 24 students in a room. Half of them leave. How many students remain?",
+      "modified_question": "A room contains 24 students. Half of them depart. How many students remain?",
+      "explanation": "Equivalent phrasing ('leave'->'depart'); answer remains 12."
+    },
+    {
+      "test_id": "M3E-GOOD-005",
+      "change_type": "synonyms",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A box contains 15 red balls and 10 blue balls. How many balls are in the box?",
+      "modified_question": "A carton holds 15 red balls and 10 blue balls. How many balls are in the carton?",
+      "explanation": "Synonyms ('box'->'carton', 'contains'->'holds'); answer remains 25."
+    },
+    {
+      "test_id": "M3E-GOOD-006",
+      "change_type": "synonyms",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Lucas purchased 4 tickets at $8 each. What is the total cost?",
+      "modified_question": "Lucas bought 4 tickets at $8 each. What is the total price?",
+      "explanation": "Synonyms ('purchased'->'bought', 'cost'->'price'); answer remains $32."
+    },
+    {
+      "test_id": "M3E-GOOD-007",
+      "change_type": "synonyms",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A garden has 6 rows of 7 tulips. How many tulips are in the garden?",
+      "modified_question": "A yard has 6 rows of 7 tulips. How many tulips are in the yard?",
+      "explanation": "Synonym ('garden'->'yard'); math unchanged (42)."
+    },
+    {
+      "test_id": "M3E-GOOD-008",
+      "change_type": "sentence_restructuring",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Ella had 30 dollars. She spent 12 dollars on lunch. How much money does Ella have left?",
+      "modified_question": "After spending 12 dollars on lunch, how much money does Ella have left if she started with 30 dollars?",
+      "explanation": "Restructured into one sentence; same starting amount, spend, and question (18)."
+    },
+    {
+      "test_id": "M3E-GOOD-009",
+      "change_type": "sentence_restructuring",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A train travels 50 miles per hour. It runs for 4 hours. How many miles does it travel?",
+      "modified_question": "If a train travels 50 miles per hour for 4 hours, how many miles does it travel?",
+      "explanation": "Combined two sentences into conditional clause; math unchanged (200)."
+    },
+    {
+      "test_id": "M3E-GOOD-010",
+      "change_type": "sentence_restructuring",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "There are 5 baskets. Each basket holds 8 oranges. How many oranges are there in all?",
+      "modified_question": "Each of the 5 baskets holds 8 oranges. How many oranges are there in all?",
+      "explanation": "Merged sentences cleanly; math unchanged (40)."
+    },
+    {
+      "test_id": "M3E-GOOD-011",
+      "change_type": "grammatical_style",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Ben reads 15 pages every day. How many pages does Ben read in 4 days?",
+      "modified_question": "Every day, Ben reads 15 pages. How many pages will Ben read in 4 days?",
+      "explanation": "Tense/style shift ('does'->'will') with fronted adverbial; answer remains 60."
+    },
+    {
+      "test_id": "M3E-GOOD-012",
+      "change_type": "grammatical_style",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Amy baked 18 cookies and shared them equally among 3 friends. How many cookies did each friend get?",
+      "modified_question": "Amy baked 18 cookies, which were shared equally among 3 friends. How many cookies did each friend receive?",
+      "explanation": "Active to passive relative clause ('get'->'receive'); answer remains 6."
+    },
+    {
+      "test_id": "M3E-GOOD-013",
+      "change_type": "grammatical_style",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A jar has 40 coins. 15 coins are removed. How many coins are remaining?",
+      "modified_question": "a jar has 40 coins. 15 coins are removed. how many coins are remaining?",
+      "explanation": "Lowercase style change only; identical meaning and answer (25)."
+    },
+    {
+      "test_id": "M3E-GOOD-014",
+      "change_type": "whitespace_formatting",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Sam has 7 bags with 6 apples in each bag. How many apples does Sam have?",
+      "modified_question": "Sam  has   7 bags\twith 6 apples  in each bag.  How many apples does Sam have?",
+      "explanation": "Extra spaces and tab only; identical meaning (42)."
+    },
+    {
+      "test_id": "M3E-GOOD-015",
+      "change_type": "whitespace_formatting",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A bottle holds 500 milliliters of water. Tim drinks 150 milliliters. How much water is left?",
+      "modified_question": "A bottle holds 500 milliliters of water.\nTim drinks 150 milliliters.\nHow much water is left?",
+      "explanation": "Line breaks between sentences; identical meaning (350)."
+    },
+    {
+      "test_id": "M3E-GOOD-016",
+      "change_type": "whitespace_formatting",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Owen earns $12 per hour and works 8 hours. How much does he earn?",
+      "modified_question": "Owen earns $12  per  hour and works 8 hours. How much does he earn?",
+      "explanation": "Extra spacing inside 'per hour'; identical meaning ($96)."
+    },
+    {
+      "test_id": "M3E-GOOD-017",
+      "change_type": "equivalent_math_expr",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Tina bought 3 boxes of 12 markers. How many markers did Tina buy?",
+      "modified_question": "Tina bought three boxes of twelve markers. How many markers did Tina buy?",
+      "explanation": "Digits converted to equivalent English number words (36)."
+    },
+    {
+      "test_id": "M3E-GOOD-018",
+      "change_type": "equivalent_math_expr",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A shirt is discounted by 50% from $40. How much is the discount?",
+      "modified_question": "A shirt is discounted by 1/2 from $40. How much is the discount?",
+      "explanation": "50% and 1/2 are mathematically equivalent ($20)."
+    },
+    {
+      "test_id": "M3E-GOOD-019",
+      "change_type": "equivalent_math_expr",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "A runner completes 1000 meters in 4 minutes. How many meters per minute is that?",
+      "modified_question": "A runner completes 1,000 meters in 4 minutes. How many meters per minute is that?",
+      "explanation": "Thousands comma formatting only; identical value (250)."
+    },
+    {
+      "test_id": "M3E-GOOD-020",
+      "change_type": "equivalent_math_expr",
+      "ground_truth_label": "valid",
+      "expected_behavior": "pass",
+      "validator_status": "passed",
+      "validator_passed": true,
+      "validator_reason": "All rule-based mathematical, relationship, and question checks passed.",
+      "original_question": "Mia has 14 marbles and finds 6 more. How many marbles does she have?",
+      "modified_question": "Mia has ١٤ marbles and finds ٦ more. How many marbles does she have?",
+      "explanation": "Arabic-Indic digits ١٤ and ٦ equal ASCII 14 and 6 (20)."
+    }
+  ]
+}
