@@ -1,0 +1,6 @@
+Solve this math word problem carefully. Show your step-by-step reasoning. The last line of your reply must be exactly:
+Answer: <number>
+On that line write the number only, in digits: no words, no units, no currency symbols, no sentence.
+
+Question:
+{question}

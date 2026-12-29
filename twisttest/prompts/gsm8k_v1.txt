@@ -1,0 +1,5 @@
+Solve this math word problem carefully. Show your step-by-step reasoning, then finish with exactly one final line in this format:
+Answer: <number>
+
+Question:
+{question}

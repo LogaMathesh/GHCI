@@ -12,8 +12,10 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from fastapi.staticfiles import StaticFiles
 
 from twisttest.runner.run import build_targets, main as run_main, read_jsonl, summarize_records
+from app.workbench import recover_interrupted_runs, router as workbench_router
 
 ROOT = Path(__file__).resolve().parents[1]
 ITEMS_FILE = ROOT / "data" / "items.jsonl"
@@ -80,13 +82,22 @@ class RunJob:
 
 
 app = FastAPI(
-    title="GSM8K Evaluation API",
-    version="1.0.0",
-    description="Inspect GSM8K items and run local-model evaluations asynchronously.",
+    title="GHCI Model Evaluation Workbench",
+    version="2.0.0",
+    description="Import text and image datasets, connect model endpoints, and follow evaluation runs.",
 )
+app.include_router(workbench_router)
 _jobs: dict[str, RunJob] = {}
 _jobs_lock = threading.Lock()
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gsm8k-run")
+
+
+@app.on_event("startup")
+def recover_workbench_runs() -> None:
+    recover_interrupted_runs()
+
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 def _read_items() -> list[dict[str, Any]]:
@@ -284,3 +295,7 @@ def get_run_records(
         limit=limit,
         records=records[offset:offset + limit],
     )
+
+
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")

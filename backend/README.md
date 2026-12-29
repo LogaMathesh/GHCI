@@ -1,9 +1,79 @@
-# GSM8K FastAPI backend
+# GHCI backend and local workbench
 
-This directory contains the GSM8K local-model runner and an HTTP API. The
-original project in `..\24252` is left unchanged. The backend uses the
-`data/items.jsonl` input and writes each API job's JSONL records under
-`runs\<run-id>\records.jsonl`.
+This directory contains the original GSM8K runner plus the GHCI local model
+workbench. The workbench connects to OpenAI-compatible endpoints, imports
+text or image-question datasets, evaluates runs asynchronously, and streams
+stage and per-item updates to its frontend.
+
+## Start the workbench
+
+From the repository root, install the Python and frontend dependencies:
+
+```powershell
+py -3.14 -m venv .venv
+& ".\.venv\Scripts\Activate.ps1"
+python -m pip install -r .\backend\requirements.txt
+Set-Location .\frontend
+npm install
+```
+
+In one terminal, start the API:
+
+```powershell
+Set-Location <GHCI folder>\backend
+& "..\.venv\Scripts\Activate.ps1"
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In another terminal, start the frontend:
+
+```powershell
+Set-Location <GHCI folder>\frontend
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. To serve the production frontend from FastAPI
+instead, run `npm run build` in `frontend`, then open `http://127.0.0.1:8000`.
+
+### Dataset formats
+
+Text datasets can be JSONL or CSV with `item_id`, `question`, and `answer`
+columns. Image datasets use those fields plus an `image` column containing the
+uploaded image filename. A dataset contains one modality at a time. Images
+can be PNG, JPEG, or WebP, up to 10 MB and 40 megapixels each.
+
+```jsonl
+{"item_id":"example-1","question":"What is 2 + 2?","answer":"4"}
+```
+
+```jsonl
+{"item_id":"picture-1","question":"What color is the car?","answer":"red","image":"car.png"}
+```
+
+The UI offers exact-text or numeric answer scoring. Text variation runs use
+the existing full Twist Test pipeline and produce the normal JSONL artifacts,
+manifest, and robustness report. Image runs support question answering or
+classification with text answer keys. Selecting grayscale or low-resolution
+evaluates both the original and transformed image for each item, so their
+per-item outputs can be compared.
+
+### Run updates and storage
+
+The workbench API is under `/app`: `/app/models/test`,
+`/app/datasets/import`, `/app/assets`, `/app/runs`, and each run's
+`/events`, `/stream`, `/records`, and (for text robustness runs) `/report`.
+The stream uses Server-Sent Events and supports reconnecting with the last
+event ID. Run status, records, and event history are stored in SQLite; run
+artifacts and uploaded images stay under `backend/runs`.
+
+API keys are held in memory only for the active run and are not written to
+SQLite, manifests, or event records. The server binds to loopback in the
+commands above. Do not expose it to an untrusted network without adding
+authentication and a data/secret threat model.
+
+## Existing GSM8K API
+
+The remaining instructions below describe the legacy GSM8K API and runner.
 
 ## Set up the environment
 
