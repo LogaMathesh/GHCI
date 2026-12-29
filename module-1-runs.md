@@ -15,6 +15,11 @@ It is the foundation. It loads benchmark questions, asks a model, reads the mode
 5. `prompts/gsm8k_v1.txt`: one fixed prompt. Default: ask for step-by-step reasoning and to finish with a final line `Answer: <number>`.
 6. `scoring/extract.py`: `extract(text)` returns the final number as an ASCII string or `None`. Order: (a) the number on the last `Answer:` line; (b) else the last number in the text. Handle: commas (`1,200`), `$`, `%`, trailing periods, units after the number, Arabic-Indic digits (`٣١` becomes `31`), `31.0` equals `31`. Return `None` if there is no number. `is_correct(extracted, answer)` compares numerically and returns `None` when `extracted` is `None`.
 
+The runner also accepts `--answer-mode exact` for custom text-label or short
+text-answer datasets. It extracts the last `Answer:` or `Label:` line and
+compares normalized text; the default `numeric` mode preserves GSM8K behavior.
+`twisttest.run_all` passes this option through and records it in the manifest.
+
 ## Defaults chosen (change before building if you disagree)
 50 questions; temperature 0; fixed-final-line prompt; an unreadable answer is `correct: null` and counted separately, never as wrong.
 

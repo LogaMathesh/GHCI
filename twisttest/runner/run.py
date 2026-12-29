@@ -9,6 +9,7 @@ Resumable: a record_id that is already in --out is not asked again.
 import argparse
 import json
 import os
+import re
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -150,10 +151,25 @@ def read_existing(path: Path) -> dict[str, dict[str, Any]]:
 
 
 def make_record(
-    target: dict[str, Any], run: int, model: str, temperature: float, reply: str
+    target: dict[str, Any],
+    run: int,
+    model: str,
+    temperature: float,
+    reply: str,
+    answer_mode: str = "numeric",
 ) -> dict[str, Any]:
-    extracted = extract(reply)
-    correct = is_correct(extracted, target["answer"])
+    if answer_mode == "numeric":
+        extracted = extract(reply)
+        correct = is_correct(extracted, target["answer"])
+    elif answer_mode == "exact":
+        matches = re.findall(r"(?im)^\s*(?:answer|label)\s*:\s*(.+?)\s*$", reply)
+        extracted = (matches[-1] if matches else reply).strip().rstrip(".") or None
+        normalize = lambda value: " ".join(value.casefold().split()).strip().rstrip(".")
+        correct = (
+            None if extracted is None else normalize(extracted) == normalize(target["answer"])
+        )
+    else:
+        raise ValueError(f"Unknown answer mode: {answer_mode}")
     failure_type = None if correct is True else "wrong_answer" if correct is False else "unreadable"
     return {
         "record_id": record_id(target["target_id"], run),
@@ -216,6 +232,12 @@ def main(argv: list[str] | None = None, ask_fn=None) -> int:
     parser.add_argument("--key", default=os.environ.get("OPENAI_API_KEY", "local"))
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--temperature", type=float, default=0.0)
+    parser.add_argument(
+        "--answer-mode",
+        choices=("numeric", "exact"),
+        default="numeric",
+        help="numeric extraction for GSM8K, or normalized exact text matching",
+    )
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--prompt", type=Path, default=DEFAULT_PROMPT)
@@ -257,7 +279,9 @@ def main(argv: list[str] | None = None, ask_fn=None) -> int:
                     run,
                     lambda: ask_fn(args.address, args.model, prompt, args.key, args.temperature),
                 )
-                record = make_record(target, run, args.model, args.temperature, reply)
+                record = make_record(
+                    target, run, args.model, args.temperature, reply, args.answer_mode
+                )
                 output.write(json.dumps(record, ensure_ascii=False) + "\n")
                 output.flush()
                 existing[rid] = record

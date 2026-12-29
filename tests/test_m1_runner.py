@@ -265,6 +265,21 @@ def test_wrong_answer_has_failure_type_wrong_answer(tmp_path: Path) -> None:
     assert record["failure_type"] == "wrong_answer"
 
 
+def test_exact_answer_mode_scores_text_answers(tmp_path: Path) -> None:
+    items, out = tmp_path / "items.jsonl", tmp_path / "records.jsonl"
+    write_jsonl(items, [{
+        "item_id": "label-1",
+        "benchmark": "custom",
+        "question": "What color is the sky?",
+        "answer": "Blue",
+    }])
+    args = run_args(tmp_path, items, out) + ["--answer-mode", "exact"]
+    assert main(args, ask_fn=Mock(return_value="Answer: blue.")) == 0
+    [record] = read_jsonl(out)
+    assert record["extracted_answer"] == "blue"
+    assert record["correct"] is True
+
+
 def test_only_passed_variants_are_run_and_skips_are_counted(tmp_path: Path, capsys) -> None:
     items, variants, out = tmp_path / "items.jsonl", tmp_path / "validated.jsonl", tmp_path / "records.jsonl"
     write_jsonl(items, [item(0)])

@@ -4,6 +4,7 @@
         --twists typos:0.05,0.10,0.20 digits_as_words arabic_digits rename_person spacing casing
         --seed 42 --model NAME --address http://127.0.0.1:8080/v1
         [--originals-runs 3] [--twisted-runs 1] [--temperature 0] [--claimed-accuracy 0.8]
+        [--answer-mode numeric|exact]
         [--validator-address URL --validator-model NAME] [--skip-model-checks-for-safe]
         [--run-id ID] [--out-root runs/]
 
@@ -139,6 +140,7 @@ def write_manifest(run_dir: Path, args: argparse.Namespace, run_id: str) -> Path
         "prompt": prompt_name(args.prompt),
         "prompt_sha256": sha256(args.prompt),
         "temperature": args.temperature,
+        "answer_mode": args.answer_mode,
         "originals_runs": args.originals_runs,
         "twisted_runs": args.twisted_runs,
         "seed": args.seed,
@@ -167,6 +169,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--originals-runs", type=int, default=3)
     parser.add_argument("--twisted-runs", type=int, default=1)
     parser.add_argument("--temperature", type=float, default=0.0)
+    parser.add_argument(
+        "--answer-mode",
+        choices=("numeric", "exact"),
+        default="numeric",
+        help="numeric extraction for GSM8K, or normalized exact text matching",
+    )
     parser.add_argument("--claimed-accuracy", type=float, default=None, help="fraction from 0 to 1")
     parser.add_argument("--validator-address", help="validator model URL (solver check); omit for rule checks only")
     parser.add_argument("--validator-model", help="validator model name; must differ from --model")
@@ -248,7 +256,8 @@ def main(argv: list[str] | None = None) -> int:
         runner = [python, "-m", "twisttest.runner.run", "--items", str(items),
                   "--address", args.address, "--model", args.model,
                   "--temperature", str(args.temperature), "--out", str(records),
-                  "--cache-dir", str(model_cache), "--prompt", str(args.prompt)]
+                  "--cache-dir", str(model_cache), "--prompt", str(args.prompt),
+                  "--answer-mode", args.answer_mode]
         if args.key is not None:
             runner += ["--key", args.key]
         run_stage("run originals (Module 1)", runner + ["--runs", str(args.originals_runs)])
