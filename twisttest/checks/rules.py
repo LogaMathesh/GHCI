@@ -280,6 +280,170 @@ def _check_protected_phrases(original: str, variant: str) -> list[str]:
 RENAME_TWIST = "rename_person"
 _CAPITALIZED_RE = re.compile(r"\b[A-Z][a-z]+\b")
 
+_UNIT_CANONICAL: dict[str, str] = {
+    "meter": "meter",
+    "meters": "meter",
+    "centimeter": "centimeter",
+    "centimeters": "centimeter",
+    "kilometer": "kilometer",
+    "kilometers": "kilometer",
+    "millimeter": "millimeter",
+    "millimeters": "millimeter",
+    "inch": "inch",
+    "inches": "inch",
+    "foot": "foot",
+    "feet": "foot",
+    "mile": "mile",
+    "miles": "mile",
+    "gram": "gram",
+    "grams": "gram",
+    "kilogram": "kilogram",
+    "kilograms": "kilogram",
+    "milligram": "milligram",
+    "milligrams": "milligram",
+    "pound": "pound",
+    "pounds": "pound",
+    "ounce": "ounce",
+    "ounces": "ounce",
+    "liter": "liter",
+    "liters": "liter",
+    "milliliter": "milliliter",
+    "milliliters": "milliliter",
+    "second": "second",
+    "seconds": "second",
+    "minute": "minute",
+    "minutes": "minute",
+    "hour": "hour",
+    "hours": "hour",
+    "day": "day",
+    "days": "day",
+    "week": "week",
+    "weeks": "week",
+    "month": "month",
+    "months": "month",
+    "year": "year",
+    "years": "year",
+    "degree": "degree",
+    "degrees": "degree",
+    "dollar": "dollar",
+    "dollars": "dollar",
+    "cent": "cent",
+    "cents": "cent",
+}
+_WORD_TOKEN_RE = re.compile(r"\b[a-z]+\b")
+
+_QUANTITY_CONDITION_CANONICAL: dict[str, str] = {
+    "dozen": "dozen",
+    "pair": "pair",
+    "pairs": "pair",
+    "except": "except",
+    "free": "free",
+}
+
+_DIRECTION_ANTONYM_PAIRS: tuple[tuple[str, str], ...] = (
+    ("gained", "lost"),
+    ("rose", "dropped"),
+    ("increased", "decreased"),
+    ("earned", "spent"),
+    ("pump in", "pump out"),
+    ("deposited", "withdrew"),
+    ("added", "subtracted"),
+    ("more", "fewer"),
+    ("closer", "farther"),
+    ("multiplied by", "divided by"),
+)
+
+_MATH_EXPR_TOKEN_RE = re.compile(r"[()+*/]|\s-\s|(?<=\d)-(?=\d)|(?<=\))-(?=\()|(?<=\d)-(?=\()")
+_HAS_PARENS_AND_OP_RE = re.compile(r"\([^()]*[+\-*/][^()]*\)")
+
+
+_DOLLAR_SYMBOL_RE = re.compile(r"\$\s*\d")
+
+
+def _extract_unit_counts(text: str) -> Counter[str]:
+    """Extract canonicalized measurement unit word counts from text.
+
+    Treats currency symbols before digits (e.g. '$2') as equivalent to the
+    word 'dollar'/'dollars' so formatting-only rewrites pass. Excludes
+    ambiguous English nouns such as 'yard' (backyard vs. 3 feet).
+    """
+    normalized = _WHITESPACE_RE.sub(" ", text.lower())
+    counts: Counter[str] = Counter()
+    for match in _WORD_TOKEN_RE.finditer(normalized):
+        canonical = _UNIT_CANONICAL.get(match.group(0))
+        if canonical is not None:
+            counts[canonical] += 1
+    dollar_symbols = len(_DOLLAR_SYMBOL_RE.findall(normalized))
+    if dollar_symbols:
+        counts["dollar"] += dollar_symbols
+    return counts
+
+
+def _extract_quantity_condition_markers(text: str) -> set[str]:
+    """Extract canonical multiplier/condition words present in text."""
+    normalized = _WHITESPACE_RE.sub(" ", text.lower())
+    found: set[str] = set()
+    for match in _WORD_TOKEN_RE.finditer(normalized):
+        canonical = _QUANTITY_CONDITION_CANONICAL.get(match.group(0))
+        if canonical is not None:
+            found.add(canonical)
+    return found
+
+
+def _count_phrase(text_lower: str, phrase: str) -> int:
+    """Count whole-word/phrase occurrences in lowercased, whitespace-normalized text."""
+    return len(re.findall(rf"\b{re.escape(phrase)}\b", text_lower))
+
+
+def _check_direction_flips(original: str, variant: str) -> str | None:
+    """Detect explicit arithmetic-direction or comparative antonym reversals.
+
+    Only triggers when one side of a known antonym pair disappears (or drops)
+    while its opposite increases in count, avoiding false positives on harmless
+    synonyms such as 'purchased' -> 'bought' or 'saves' -> 'sets aside'.
+    """
+    orig_lower = _WHITESPACE_RE.sub(" ", original.lower())
+    var_lower = _WHITESPACE_RE.sub(" ", variant.lower())
+    for a, b in _DIRECTION_ANTONYM_PAIRS:
+        orig_a, var_a = _count_phrase(orig_lower, a), _count_phrase(var_lower, a)
+        orig_b, var_b = _count_phrase(orig_lower, b), _count_phrase(var_lower, b)
+        if orig_a > var_a and var_b > orig_b:
+            return f"Arithmetic direction/comparative flipped from '{a}' to '{b}'."
+        if orig_b > var_b and var_a > orig_a:
+            return f"Arithmetic direction/comparative flipped from '{b}' to '{a}'."
+    return None
+
+
+def _check_math_expression_structure(original: str, variant: str) -> str | None:
+    """Detect changes to explicit arithmetic operator/parentheses structure.
+
+    Only activates when the original question contains parenthesized arithmetic.
+    """
+    if not _HAS_PARENS_AND_OP_RE.search(original):
+        return None
+    orig_tokens = [tok.strip() for tok in _MATH_EXPR_TOKEN_RE.findall(original)]
+    var_tokens = [tok.strip() for tok in _MATH_EXPR_TOKEN_RE.findall(variant)]
+    if orig_tokens != var_tokens:
+        return (
+            f"Mathematical expression structure changed: "
+            f"original={orig_tokens}, variant={var_tokens}."
+        )
+    return None
+
+
+def _extract_final_question_entities(full_text: str) -> set[str]:
+    """Extract lowercased proper-noun entities referenced in the final question.
+
+    Matches case-insensitively against proper nouns found anywhere in the
+    question so casing twists ('Alice' -> 'alice') remain valid.
+    """
+    known_entities = {name.lower() for name in _extract_proper_nouns(full_text)}
+    if not known_entities:
+        return set()
+    final_q = _extract_question_focus(full_text)
+    words = set(_WORD_TOKEN_RE.findall(final_q))
+    return known_entities & words
+
 
 def _check_rename(original: str, variant: str, numbers: Counter[float]) -> RuleCheckResult:
     """A rename must remove a capitalised name of the original and bring in a new one.
@@ -367,6 +531,58 @@ def run_rule_checks(
             details={"missing_phrases": missing_phrases},
         )
 
+    # 2b. Unit multiset preservation (singular/plural canonicalized)
+    orig_units = _extract_unit_counts(original_question)
+    var_units = _extract_unit_counts(variant_question)
+    if is_stress_test:
+        missing_units = orig_units - var_units
+        if missing_units:
+            return RuleCheckResult(
+                passed=False,
+                status="rejected",
+                reason=f"Stress-test variant dropped or changed measurement unit(s): {dict(missing_units)}.",
+                details={"missing_units": dict(missing_units)},
+            )
+    elif orig_units != var_units:
+        return RuleCheckResult(
+            passed=False,
+            status="rejected",
+            reason=f"Measurement unit mismatch: original={dict(orig_units)}, variant={dict(var_units)}.",
+            details={"original_units": dict(orig_units), "variant_units": dict(var_units)},
+        )
+
+    # 2c. Quantity multiplier & condition-word preservation
+    orig_markers = _extract_quantity_condition_markers(original_question)
+    var_markers = _extract_quantity_condition_markers(variant_question)
+    missing_markers = sorted(orig_markers - var_markers)
+    if missing_markers:
+        return RuleCheckResult(
+            passed=False,
+            status="rejected",
+            reason=f"Multiplier/condition word(s) missing: {', '.join(missing_markers)}.",
+            details={"missing_markers": missing_markers},
+        )
+
+    # 2d. Arithmetic-direction & comparative antonym flip check
+    direction_error = _check_direction_flips(original_question, variant_question)
+    if direction_error is not None:
+        return RuleCheckResult(
+            passed=False,
+            status="rejected",
+            reason=direction_error,
+            details={"check": "direction_antonym_flip"},
+        )
+
+    # 2e. Explicit mathematical expression & parentheses structure check
+    expr_error = _check_math_expression_structure(original_question, variant_question)
+    if expr_error is not None:
+        return RuleCheckResult(
+            passed=False,
+            status="rejected",
+            reason=expr_error,
+            details={"check": "math_expression_structure"},
+        )
+
     # 3. Final question / interrogative preservation
     orig_q = _extract_question_focus(original_question)
     var_q = _extract_question_focus(variant_question)
@@ -400,6 +616,25 @@ def run_rule_checks(
             reason=f"Entity/name difference detected (missing: {', '.join(missing_names)}); requires human review.",
             details={"missing_names": missing_names},
         )
+
+    # 4b. Final-question entity preservation (catches target swap between existing entities)
+    if not is_stress_test:
+        orig_q_entities = _extract_final_question_entities(original_question)
+        var_q_entities = _extract_final_question_entities(variant_question)
+        if orig_q_entities and var_q_entities and orig_q_entities != var_q_entities:
+            return RuleCheckResult(
+                passed=False,
+                status="flagged",
+                reason=(
+                    f"Final question target entity changed: "
+                    f"original={sorted(orig_q_entities)}, variant={sorted(var_q_entities)}; "
+                    "requires human review."
+                ),
+                details={
+                    "original_question_entities": sorted(orig_q_entities),
+                    "variant_question_entities": sorted(var_q_entities),
+                },
+            )
 
     return RuleCheckResult(
         passed=True,
