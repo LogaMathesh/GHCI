@@ -120,3 +120,19 @@ class TestFinalQuestionEntityPreservation:
 
         renamed = "At camp, Elena runs 5 miles and David runs 8 miles. How many miles does Elena run?"
         assert run_rule_checks(orig, renamed, twist="rename_person").status == "passed"
+
+
+class TestTyposTwist:
+    ORIGINAL = "Tom walks for 1 hour and rests for 20 minutes. How long is he out?"
+
+    def test_misspelled_unit_passes_only_for_typos(self):
+        variant = self.ORIGINAL.replace("hour", "huor")
+        assert run_rule_checks(self.ORIGINAL, variant, twist="typos").status == "passed"
+        assert run_rule_checks(self.ORIGINAL, variant).status == "rejected"
+        assert run_rule_checks(self.ORIGINAL, variant, twist="casing").status == "rejected"
+
+    def test_changed_number_is_still_rejected_for_typos(self):
+        variant = self.ORIGINAL.replace("20", "30").replace("hour", "huor")
+        result = run_rule_checks(self.ORIGINAL, variant, twist="typos")
+        assert result.status == "rejected"
+        assert "Numeric quantities mismatch" in result.reason

@@ -278,6 +278,7 @@ def _check_protected_phrases(original: str, variant: str) -> list[str]:
 
 
 RENAME_TWIST = "rename_person"
+TYPOS_TWIST = "typos"
 _CAPITALIZED_RE = re.compile(r"\b[A-Z][a-z]+\b")
 
 _UNIT_CANONICAL: dict[str, str] = {
@@ -482,7 +483,10 @@ def run_rule_checks(
 
     ``twist`` is the variant's twist name. For ``rename_person`` the "name kept"
     check is replaced by a rename check: the old name is gone and a new one appears.
+    For ``typos`` the checks that need exactly spelled words (2b, 2c, 2d, 4b) are
+    skipped: a misspelled "huor" is still an hour.
     """
+    check_spelled_words = twist != TYPOS_TWIST
     orig_nums = extract_normalized_numbers(original_question)
     var_nums = extract_normalized_numbers(variant_question)
 
@@ -534,7 +538,7 @@ def run_rule_checks(
     # 2b. Unit multiset preservation (singular/plural canonicalized)
     orig_units = _extract_unit_counts(original_question)
     var_units = _extract_unit_counts(variant_question)
-    if is_stress_test:
+    if check_spelled_words and is_stress_test:
         missing_units = orig_units - var_units
         if missing_units:
             return RuleCheckResult(
@@ -543,7 +547,7 @@ def run_rule_checks(
                 reason=f"Stress-test variant dropped or changed measurement unit(s): {dict(missing_units)}.",
                 details={"missing_units": dict(missing_units)},
             )
-    elif orig_units != var_units:
+    elif check_spelled_words and orig_units != var_units:
         return RuleCheckResult(
             passed=False,
             status="rejected",
@@ -555,7 +559,7 @@ def run_rule_checks(
     orig_markers = _extract_quantity_condition_markers(original_question)
     var_markers = _extract_quantity_condition_markers(variant_question)
     missing_markers = sorted(orig_markers - var_markers)
-    if missing_markers:
+    if check_spelled_words and missing_markers:
         return RuleCheckResult(
             passed=False,
             status="rejected",
@@ -565,7 +569,7 @@ def run_rule_checks(
 
     # 2d. Arithmetic-direction & comparative antonym flip check
     direction_error = _check_direction_flips(original_question, variant_question)
-    if direction_error is not None:
+    if check_spelled_words and direction_error is not None:
         return RuleCheckResult(
             passed=False,
             status="rejected",
@@ -618,7 +622,7 @@ def run_rule_checks(
         )
 
     # 4b. Final-question entity preservation (catches target swap between existing entities)
-    if not is_stress_test:
+    if check_spelled_words and not is_stress_test:
         orig_q_entities = _extract_final_question_entities(original_question)
         var_q_entities = _extract_final_question_entities(variant_question)
         if orig_q_entities and var_q_entities and orig_q_entities != var_q_entities:
