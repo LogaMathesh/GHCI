@@ -1,0 +1,6 @@
+Answer the question below with a short text answer: a word, a name or a short phrase. The last line of your reply must be exactly:
+Answer: <answer>
+On that line write the answer only: no explanation and no full sentence.
+
+Question:
+{question}

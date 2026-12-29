@@ -10,11 +10,14 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Query, status
+from fastapi import FastAPI, HTTPException, Query, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
 from twisttest.runner.run import build_targets, main as run_main, read_jsonl, summarize_records
+from app.image_editing import router as image_editing_router
 from app.workbench import recover_interrupted_runs, router as workbench_router
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +90,16 @@ app = FastAPI(
     description="Import text and image datasets, connect model endpoints, and follow evaluation runs.",
 )
 app.include_router(workbench_router)
+app.include_router(image_editing_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def explain_invalid_request(_request: Request, error: RequestValidationError) -> JSONResponse:
+    """FastAPI's usual reply repeats the request body, which can hold API keys."""
+    detail = [{name: entry[name] for name in ("type", "loc", "msg")} for entry in error.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
 _jobs: dict[str, RunJob] = {}
 _jobs_lock = threading.Lock()
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gsm8k-run")

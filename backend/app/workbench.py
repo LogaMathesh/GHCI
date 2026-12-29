@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import csv
 import hashlib
+import importlib.util
 import io
 import json
 import logging
@@ -26,7 +27,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
-from openai import OpenAI
+from openai import APIConnectionError, APITimeoutError, OpenAI, RateLimitError
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
@@ -35,11 +36,31 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 40_000_000
 MAX_DATASET_ITEMS = 5000
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SHORT_ANSWER_PROMPT = REPO_ROOT / "twisttest" / "prompts" / "short_answer_v1.txt"
+IMAGE_ANSWER_REQUEST = (
+    "Look at the image and answer the question. The last line of your reply must be exactly:\n"
+    "Answer: <answer>\n"
+    "On that line write the answer only: no explanation and no full sentence."
+)
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/app", tags=["workbench"])
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="workbench-run")
 _secrets: dict[str, str] = {}
 _secrets_lock = threading.Lock()
+
+
+def _load_pipeline_adapter():
+    """The pipeline's adapter, for its retry rules. Loaded by path because in this
+    process the name ``twisttest`` means backend/twisttest, an older copy."""
+    path = REPO_ROOT / "twisttest" / "runner" / "adapter.py"
+    spec = importlib.util.spec_from_file_location("pipeline_adapter", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_adapter = _load_pipeline_adapter()
 
 
 class ModelConnection(BaseModel):
@@ -121,6 +142,7 @@ def _ensure_store() -> None:
                 image_transform TEXT NOT NULL,
                 answer_mode TEXT NOT NULL DEFAULT 'exact',
                 text_twists_json TEXT NOT NULL DEFAULT '[]',
+                edit_json TEXT,
                 total_records INTEGER NOT NULL,
                 completed_records INTEGER NOT NULL DEFAULT 0,
                 current_stage TEXT,
@@ -155,6 +177,8 @@ def _ensure_store() -> None:
             connection.execute(
                 "ALTER TABLE runs ADD COLUMN text_twists_json TEXT NOT NULL DEFAULT '[]'"
             )
+        if "edit_json" not in columns:
+            connection.execute("ALTER TABLE runs ADD COLUMN edit_json TEXT")
         if "answer_mode" not in columns:
             connection.execute(
                 "ALTER TABLE runs ADD COLUMN answer_mode TEXT NOT NULL DEFAULT 'exact'"
@@ -345,6 +369,14 @@ def _run_row(run_id: str) -> sqlite3.Row | None:
         return connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
 
 
+def _progress(row: sqlite3.Row) -> float:
+    share = row["completed_records"] / row["total_records"] if row["total_records"] else 0
+    if row["modality"] != "image_edit" or row["status"] == "completed":
+        return share
+    # Every picture is first made, then checked.
+    return share / 2 + (0.5 if row["current_stage"] == "scoring" else 0)
+
+
 def _run_response(row: sqlite3.Row) -> dict[str, Any]:
     return {
         "id": row["id"],
@@ -358,9 +390,10 @@ def _run_response(row: sqlite3.Row) -> dict[str, Any]:
         "image_transform": row["image_transform"],
         "answer_mode": row["answer_mode"],
         "text_twists": json.loads(row["text_twists_json"]),
+        "edit": json.loads(row["edit_json"]) if row["edit_json"] else None,
         "total_records": row["total_records"],
         "completed_records": row["completed_records"],
-        "progress": row["completed_records"] / row["total_records"] if row["total_records"] else 0,
+        "progress": _progress(row),
         "current_stage": row["current_stage"],
         "summary": json.loads(row["summary_json"]) if row["summary_json"] else None,
         "error": row["error"],
@@ -418,6 +451,58 @@ def _score(prediction: str, expected: str, answer_mode: str) -> bool:
         return False
 
 
+def _whole_word(text: str) -> re.Pattern[str]:
+    """Finds text as a whole word or phrase, and "3" not inside "3.5", "1,300" or "-3"."""
+    minus = r"(?<![-\u2212])" if text[:1].isdigit() else ""
+    return re.compile(rf"(?<!\w)(?<!\d[.,]){minus}{re.escape(text)}(?!\w)(?![.,]\d)")
+
+
+def _score_image(prediction: str, expected: str, answers: list[str], answer_mode: str) -> bool:
+    """Like _score, but also accepts a sentence that contains the expected answer as a
+    whole word and none of the dataset's other answers."""
+    if _score(prediction, expected, answer_mode):
+        return True
+    said, wanted = (" ".join(text.casefold().split()) for text in (prediction, expected))
+    if not _whole_word(wanted).search(said):
+        return False
+    rest = _whole_word(wanted).sub(" | ", said)
+    for answer in {" ".join(answer.casefold().split()) for answer in answers} - {wanted}:
+        # "green" inside the expected "dark green" is not another answer.
+        inside = _whole_word(answer).search(wanted)
+        if _whole_word(answer).search(rest if inside else said):
+            return False
+    return True
+
+
+NUMBER = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|[+-]?\.\d+", re.ASCII)
+
+
+def _all_numbers(items: list[dict[str, Any]]) -> bool:
+    return all(NUMBER.fullmatch(item["answer"]) for item in items)
+
+
+def _complete(client: OpenAI, **request: Any) -> Any:
+    """One chat completion, retried the way twisttest/runner/adapter.py does."""
+    failures = rate_limits = 0
+    while True:
+        try:
+            return client.chat.completions.create(**request)
+        except (APITimeoutError, APIConnectionError):
+            if failures == _adapter.RETRIES:
+                raise
+            time.sleep(_adapter.BACKOFF_SECONDS * 2**failures)
+            failures += 1
+        except RateLimitError as error:
+            if rate_limits == _adapter.RATE_LIMIT_RETRIES:
+                raise
+            rate_limits += 1
+            time.sleep(_adapter.rate_limit_wait(error, rate_limits))
+
+
+def _accuracy(records: list[dict[str, Any]]) -> float | None:
+    return sum(record["correct"] is True for record in records) / len(records) if records else None
+
+
 def _insert_record(run_id: str, record: dict[str, Any]) -> int:
     with _connect() as connection:
         seq = connection.execute(
@@ -468,8 +553,6 @@ def _text_pipeline(run_id: str, row: sqlite3.Row, items: list[dict[str, Any]], a
         row["model"],
         "--address",
         row["endpoint"],
-        "--key",
-        api_key,
         "--originals-runs",
         str(row["runs_per_item"]),
         "--twisted-runs",
@@ -501,7 +584,8 @@ def _text_pipeline(run_id: str, row: sqlite3.Row, items: list[dict[str, Any]], a
     seen_records: set[str] = set()
     last_phase: str | None = None
     tail: list[str] = []
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    # The key goes in the environment: other programs can read a command line.
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "OPENAI_API_KEY": api_key or "local"}
     process = subprocess.Popen(
         command,
         cwd=REPO_ROOT,
@@ -677,6 +761,7 @@ def _execute_run(run_id: str) -> None:
     }
     total = row["total_records"]
     completed = 0
+    answers = [item["answer"] for item in items]
     try:
         if row["modality"] == "text" and json.loads(row["text_twists_json"]):
             _text_pipeline(run_id, row, items, api_key)
@@ -736,10 +821,7 @@ def _execute_run(run_id: str) -> None:
                                 message_content: str | list[dict[str, Any]] = [
                                     {
                                         "type": "text",
-                                        "text": (
-                                            f"{item['question']}\n"
-                                            "Answer briefly with only the final answer."
-                                        ),
+                                        "text": f"{item['question']}\n{IMAGE_ANSWER_REQUEST}",
                                     },
                                     {
                                         "type": "image_url",
@@ -748,12 +830,17 @@ def _execute_run(run_id: str) -> None:
                                         },
                                     },
                                 ]
+                            elif row["answer_mode"] == "exact":
+                                message_content = SHORT_ANSWER_PROMPT.read_text(
+                                    encoding="utf-8"
+                                ).replace("{question}", item["question"])
                             else:
                                 message_content = (
                                     f"{item['question']}\n"
                                     "Answer briefly with only the final answer."
                                 )
-                            response = client.chat.completions.create(
+                            response = _complete(
+                                client,
                                 model=model_name,
                                 messages=[{"role": "user", "content": message_content}],
                                 temperature=row["temperature"],
@@ -780,7 +867,13 @@ def _execute_run(run_id: str) -> None:
                                 "image_transform": transform,
                                 "model_output": output,
                                 "prediction": prediction,
-                                "correct": _score(prediction, item["answer"], row["answer_mode"]),
+                                "correct": (
+                                    _score_image(
+                                        prediction, item["answer"], answers, row["answer_mode"]
+                                    )
+                                    if row["modality"] == "image"
+                                    else _score(prediction, item["answer"], row["answer_mode"])
+                                ),
                             }
                             records.append(record)
                             _insert_record(run_id, record)
@@ -806,8 +899,15 @@ def _execute_run(run_id: str) -> None:
             "correct": correct,
             "incorrect": len(records) - correct,
             "unreadable": 0,
-            "accuracy": correct / len(records) if records else None,
+            "accuracy": _accuracy(records),
         }
+        if row["modality"] == "image":
+            summary["original_accuracy"] = _accuracy(
+                [record for record in records if record["input_variant"] == "original"]
+            )
+            summary["altered_accuracy"] = _accuracy(
+                [record for record in records if record["input_variant"] != "original"]
+            )
         _event(run_id, "run.completed", {"summary": summary})
         _update_run(
             run_id,
@@ -966,6 +1066,7 @@ async def import_dataset(
         "name": name,
         "modality": modality,
         "item_count": len(checked),
+        "numeric_answers": _all_numbers(checked),
         "items": checked[:5],
     }
 
@@ -975,7 +1076,8 @@ def list_datasets() -> list[dict[str, Any]]:
     _ensure_store()
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT id, name, modality, item_count, created_at FROM datasets ORDER BY created_at DESC"
+            "SELECT id, name, modality, item_count, created_at FROM datasets "
+            "WHERE modality != 'image_edit' ORDER BY created_at DESC"
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -1006,7 +1108,7 @@ def create_workbench_run(request: WorkbenchRunRequest) -> dict[str, Any]:
             "SELECT modality, item_count FROM datasets WHERE id = ?",
             (request.dataset_id,),
         ).fetchone()
-    if dataset is None:
+    if dataset is None or dataset["modality"] == "image_edit":
         raise HTTPException(404, "Dataset not found")
     run_id = uuid4().hex
     now = _utcnow()
@@ -1148,13 +1250,13 @@ def stream_workbench_events(run_id: str, request: Request) -> StreamingResponse:
         nonlocal last_id
         heartbeat_at = time.monotonic()
         while True:
+            row = _run_row(run_id)  # before the events, so the last ones are never missed
             for event in get_workbench_events(run_id, last_id):
                 last_id = event["id"]
                 yield (
                     f"id: {last_id}\nevent: {event['type']}\ndata: "
                     f"{json.dumps(event, ensure_ascii=False)}\n\n"
                 )
-            row = _run_row(run_id)
             if row is None or row["status"] in {"completed", "failed"}:
                 break
             if time.monotonic() - heartbeat_at >= 10:

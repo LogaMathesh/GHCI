@@ -31,6 +31,11 @@ python -m twisttest.image.detector --download
 
 The second command fetches the 36 MB object counter. It is needed only for requests with `counts`.
 
+## From the browser
+
+The workbench (`backend\README.md`) can start the same test: choose "Image editing". It uses the default
+versions and two clean runs. Results go to `backend\runs\<run-id>`.
+
 ## Try it with no key
 
 Terminal 1:

@@ -248,6 +248,29 @@ def test_v1_prompt_is_selectable(tmp_path, monkeypatch):
     assert prompts == [v1, v1]
 
 
+def test_exact_mode_uses_the_short_answer_prompt(tmp_path, monkeypatch):
+    from twisttest.runner.run import PROMPTS as RUNNER_PROMPTS
+
+    short = PROMPTS / "short_answer_v1.txt"
+    code, manifest, prompts = run_with_prompt(tmp_path, monkeypatch, ["--answer-mode", "exact"])
+    assert code == 0
+    assert manifest["prompt"] == "twisttest/prompts/short_answer_v1.txt"
+    assert prompts == [short, short]
+    assert RUNNER_PROMPTS["exact"] == short
+    text = short.read_text(encoding="utf-8")
+    assert "{question}" in text and "Answer: <answer>" in text
+    assert "math" not in text.lower() and "number" not in text.lower()
+
+
+def test_a_key_from_the_environment_is_not_put_in_any_command(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    code, _, _ = run_with_prompt(tmp_path, monkeypatch, [])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert all(FAKE_KEY not in " ".join(command) for command in EchoingPopen.commands)
+    assert FAKE_KEY not in out + err
+
+
 def test_missing_prompt_file_is_refused(tmp_path):
     items = write_items(tmp_path / "items.jsonl", 2)
     with pytest.raises(SystemExit):

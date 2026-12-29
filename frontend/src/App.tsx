@@ -21,13 +21,15 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { EditConnectionFields, EditPackFields, EditRunDetails, emptyEditForm, estimatedPictures, type EditForm, type EditPack, type EditRecord } from "./ImageEditing";
 
-type Modality = "text" | "image";
+type Modality = "text" | "image" | "image_edit";
 type Dataset = {
   id: string;
   name: string;
   modality: Modality;
   item_count: number;
+  numeric_answers?: boolean;
   items?: DatasetItem[];
 };
 type DatasetItem = {
@@ -36,7 +38,8 @@ type DatasetItem = {
   answer: string;
   image_asset_id?: string;
 };
-type Run = {
+export type EditCounts = { usable: number; failed: number; needs_review: number; call_failed: number };
+export type Run = {
   id: string;
   dataset_id: string;
   status: "pending" | "running" | "completed" | "failed";
@@ -51,7 +54,8 @@ type Run = {
   completed_records: number;
   progress: number;
   current_stage: string | null;
-  summary: { records: number; correct: number; incorrect: number; unreadable?: number; accuracy: number | null; twists?: unknown[] } | null;
+  summary: { records: number; correct: number; incorrect: number; unreadable?: number; accuracy: number | null; original_accuracy?: number | null; altered_accuracy?: number | null; twists?: unknown[] } & Partial<EditCounts> | null;
+  edit: { provider: string; pack: string; photos: number; judge_address: string; judge_model: string } | null;
   error: string | null;
   created_at: string;
 };
@@ -71,7 +75,7 @@ type RecordItem = {
   prediction: string;
   correct: boolean | null;
 };
-type RunEvent = {
+export type RunEvent = {
   id: number;
   type: string;
   created_at: string;
@@ -81,6 +85,8 @@ type RunEvent = {
   record?: RecordItem;
   completed_records?: number;
   total_records?: number;
+  progress?: number;
+  counts?: EditCounts;
   summary?: Run["summary"];
   error?: string;
 };
@@ -101,6 +107,7 @@ const eventNames = [
   "stage.failed",
   "item.started",
   "item.completed",
+  "picture.made",
   "run.completed",
   "run.failed",
 ];
@@ -109,14 +116,39 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, options);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(body?.detail ?? `Request failed (${response.status})`);
+    const detail = Array.isArray(body?.detail)
+      ? body.detail.map((entry: { loc?: unknown[]; msg?: string }) => `${entry.loc?.at(-1)}: ${entry.msg}`).join("; ")
+      : body?.detail;
+    throw new Error(detail ?? `Request failed (${response.status})`);
   }
   return response.json() as Promise<T>;
+}
+
+async function loadRecords(id: string) {
+  const records: RecordItem[] = [];
+  while (true) {
+    const page = await api<{ records: RecordItem[]; total: number }>(`/app/runs/${id}/records?limit=500&offset=${records.length}`);
+    records.push(...page.records);
+    if (!page.records.length || records.length >= page.total) return { records };
+  }
 }
 
 function formatTime(value?: string) {
   if (!value) return "";
   return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function percent(value: number | null | undefined) {
+  return value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`;
+}
+
+function historyResult(item: Run) {
+  if (!item.summary) return item.status;
+  if (item.modality === "image_edit") return `${item.summary.usable} of ${item.summary.records} usable`;
+  if (item.summary.altered_accuracy !== null && item.summary.altered_accuracy !== undefined) {
+    return `${percent(item.summary.original_accuracy)} original · ${percent(item.summary.altered_accuracy)} altered`;
+  }
+  return percent(item.summary.accuracy);
 }
 
 function App() {
@@ -134,6 +166,8 @@ function App() {
   const [answerMode, setAnswerMode] = useState<"numeric" | "exact">("exact");
   const [imageTransform, setImageTransform] = useState("none");
   const [textTwists, setTextTwists] = useState<string[]>(availableTwists.map(([name]) => name));
+  const [editForm, setEditForm] = useState<EditForm>(emptyEditForm);
+  const [packs, setPacks] = useState<EditPack[]>([]);
   const [run, setRun] = useState<Run | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [records, setRecords] = useState<RecordItem[]>([]);
@@ -158,6 +192,10 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (modality === "image_edit") void refreshPacks();
+  }, [modality]);
+
+  useEffect(() => {
     if (!run || !["pending", "running"].includes(run.status)) return;
     let closed = false;
     let source: EventSource | null = null;
@@ -166,7 +204,7 @@ function App() {
         const [existing, freshRun, recordResponse] = await Promise.all([
           api<RunEvent[]>(`/app/runs/${run.id}/events`),
           api<Run>(`/app/runs/${run.id}`),
-          api<{ records: RecordItem[] }>(`/app/runs/${run.id}/records?limit=500`),
+          loadRecords(run.id),
         ]);
         if (closed) return;
         setEvents(existing);
@@ -178,6 +216,14 @@ function App() {
           source?.addEventListener(name, (message) => {
             const event = JSON.parse((message as MessageEvent).data) as RunEvent;
             setEvents((current) => current.some((entry) => entry.id === event.id) ? current : [...current, event]);
+            setRun((current) => current?.id === run.id ? {
+              ...current,
+              status: current.status === "pending" && event.stage ? "running" : current.status,
+              current_stage: event.type === "stage.started" ? event.stage ?? null : current.current_stage,
+              completed_records: event.completed_records ?? current.completed_records,
+              total_records: event.total_records ?? current.total_records,
+              progress: event.progress ?? (event.total_records ? (event.completed_records ?? 0) / event.total_records : current.progress),
+            } : current);
             if (event.type === "item.completed" && event.record) {
               setRecords((current) => current.some((record) => record.record_id === event.record?.record_id)
                 ? current
@@ -211,11 +257,80 @@ function App() {
     }
   }
 
+  async function refreshPacks() {
+    try {
+      const found = await api<EditPack[]>("/app/edit/packs");
+      setPacks(found);
+      setEditForm((current) => found.some((pack) => pack.name === current.pack)
+        ? current
+        : { ...current, pack: found[0]?.name ?? "" });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not list the packs.");
+    }
+  }
+
+  function chooseModality(next: Modality) {
+    if ((next === "image_edit") !== (modality === "image_edit")) {
+      setConnection("idle");
+      setConnectionMessage("");
+    }
+    setModality(next);
+    setDataset(null);
+  }
+
+  function changeEditForm(changes: Partial<EditForm>) {
+    setEditForm((current) => ({ ...current, ...changes }));
+    if (!("pack" in changes || "photos" in changes)) {
+      setConnection("idle");
+      setConnectionMessage("");
+    }
+  }
+
+  async function testEditConnection() {
+    setConnection("checking");
+    setConnectionMessage("");
+    try {
+      const result = await api<{ model_key_checked: boolean; judge_key_checked: boolean }>("/app/edit/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editForm),
+      });
+      const unchecked = [!result.model_key_checked && "model", !result.judge_key_checked && "judge"].filter(Boolean);
+      setConnection("connected");
+      setConnectionMessage(unchecked.length
+        ? `Servers answered, but the ${unchecked.join(" and ")} server has no model list, so its key is checked on the first call. No picture was made.`
+        : "Model and judge answered. No picture was made.");
+    } catch (reason) {
+      setConnection("error");
+      setConnectionMessage(reason instanceof Error ? reason.message : "Connection failed");
+    }
+  }
+
+  async function startEditRun() {
+    setBusy(true);
+    setError("");
+    try {
+      const created = await api<Run>("/app/edit/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editForm),
+      });
+      setRun(created);
+      setRecords([]);
+      setEvents([]);
+      void refreshHistory();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not start the run.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refreshRun(id: string) {
     try {
       const fresh = await api<Run>(`/app/runs/${id}`);
       setRun(fresh);
-      const response = await api<{ records: RecordItem[] }>(`/app/runs/${id}/records?limit=500`);
+      const response = await loadRecords(id);
       setRecords(response.records);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not refresh run.");
@@ -273,6 +388,7 @@ function App() {
         body: await datasetFile.text(),
       });
       setDataset(imported);
+      setAnswerMode(modality === "text" && imported.numeric_answers ? "numeric" : "exact");
       setError("");
       setActiveView("new");
       void refreshHistory();
@@ -330,7 +446,7 @@ function App() {
     try {
       const [eventRows, recordResponse] = await Promise.all([
         api<RunEvent[]>(`/app/runs/${selected.id}/events`),
-        api<{ records: RecordItem[] }>(`/app/runs/${selected.id}/records?limit=500`),
+        loadRecords(selected.id),
       ]);
       setEvents(eventRows);
       setRecords(recordResponse.records);
@@ -341,6 +457,15 @@ function App() {
 
   const completed = run?.status === "completed";
   const running = run ? ["pending", "running"].includes(run.status) : false;
+  const editing = modality === "image_edit";
+  const connectButton = (ready: boolean, test: () => Promise<void>) => (
+    <button className="button button-secondary connect-button" onClick={() => void test()} disabled={connection === "checking" || !ready}>
+      {connection === "checking" ? <LoaderCircle className="spin" size={16} /> : connection === "connected" ? <CheckCircle2 size={16} /> : <Radio size={16} />}
+      {connection === "checking" ? "Checking…" : connection === "connected" ? "Connected" : "Test connection"}
+    </button>
+  );
+  const editReady = Boolean((editForm.provider !== "cloudflare" || editForm.account_id) && editForm.model
+    && editForm.api_key && editForm.judge_address && editForm.judge_model && editForm.judge_key);
 
   return (
     <div className="app-shell">
@@ -381,8 +506,8 @@ function App() {
                   {history.map((item) => (
                     <button className="history-row" key={item.id} onClick={() => void openHistoryRun(item)}>
                       <span className={`status-dot ${item.status}`} />
-                      <span className="history-main"><strong>{item.model}</strong><small>{item.modality} · {item.total_records} iterations · {new Date(item.created_at).toLocaleString()}</small></span>
-                      <span className="history-result">{item.summary ? `${Math.round((item.summary.accuracy ?? 0) * 100)}%` : item.status}</span>
+                      <span className="history-main"><strong>{item.model}</strong><small>{modalityLabels[item.modality]} · {item.total_records} {item.modality === "image_edit" ? "pictures" : "iterations"} · {new Date(item.created_at).toLocaleString()}</small></span>
+                      <span className="history-result">{historyResult(item)}</span>
                       <ArrowRight size={17} className="muted-icon" />
                     </button>
                   ))}
@@ -402,7 +527,7 @@ function App() {
               <div className="stepper" aria-label="Evaluation workflow">
                 <Step number="01" label="Connect model" done={connection === "connected"} active />
                 <span className="step-line" />
-                <Step number="02" label="Import dataset" done={Boolean(dataset)} active={Boolean(datasetFile || dataset)} />
+                <Step number="02" label={editing ? "Choose photos" : "Import dataset"} done={editing ? Boolean(editForm.pack) : Boolean(dataset)} active={editing || Boolean(datasetFile || dataset)} />
                 <span className="step-line" />
                 <Step number="03" label="Run & inspect" done={completed} active={Boolean(run)} />
               </div>
@@ -411,28 +536,29 @@ function App() {
 
               <div className="setup-grid">
                 <section className="panel model-panel">
-                  <PanelTitle index="01" title="Connect your model" subtitle="Use an OpenAI-compatible local or hosted endpoint." icon={<Settings2 size={18} />} />
+                  <PanelTitle index="01" title="Connect your model" subtitle={editing ? "Choose the image-editing model and the AI judge that looks at its pictures." : "Use an OpenAI-compatible local or hosted endpoint."} icon={<Settings2 size={18} />} />
+                  {editing ? <EditConnectionFields form={editForm} onChange={changeEditForm} button={connectButton(editReady, testEditConnection)} /> : <>
                   <div className="field-row">
                     <label className="field grow"><span>Endpoint URL</span><input value={endpoint} onChange={(event) => { setEndpoint(event.target.value); setConnection("idle"); }} placeholder="http://127.0.0.1:8080/v1" /></label>
                     <label className="field model-name"><span>Model name</span><input value={model} onChange={(event) => { setModel(event.target.value); setConnection("idle"); }} placeholder="model-id" /></label>
                   </div>
                   <div className="field-row">
                     <label className="field grow"><span>API key <em>optional for local models</em></span><input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} autoComplete="off" /></label>
-                    <button className="button button-secondary connect-button" onClick={() => void testConnection()} disabled={connection === "checking" || !endpoint || !model}>
-                      {connection === "checking" ? <LoaderCircle className="spin" size={16} /> : connection === "connected" ? <CheckCircle2 size={16} /> : <Radio size={16} />}
-                      {connection === "checking" ? "Checking…" : connection === "connected" ? "Connected" : "Test connection"}
-                    </button>
+                    {connectButton(Boolean(endpoint && model), testConnection)}
                   </div>
+                  </>}
                   {connectionMessage && <div className={`connection-note ${connection === "error" ? "bad" : "good"}`}><span className="status-dot" />{connectionMessage}</div>}
-                  <div className="privacy-note"><ShieldCheck size={15} /><span>Your key is used for this run only. It is not saved in run history or manifests.</span></div>
+                  <div className="privacy-note"><ShieldCheck size={15} /><span>{editing ? "Your keys are used for this run only and are never saved. The photos are sent to the model's and the judge's provider." : "Your key is used for this run only. It is not saved in run history or manifests."}</span></div>
                 </section>
 
                 <section className="panel import-panel">
-                  <PanelTitle index="02" title="Import your dataset" subtitle="Bring text questions or image-question pairs." icon={<Upload size={18} />} />
+                  <PanelTitle index="02" title={editing ? "Choose your photos" : "Import your dataset"} subtitle={editing ? "Pick a pack of product photos and edit requests." : "Bring text questions or image-question pairs."} icon={<Upload size={18} />} />
                   <div className="modality-toggle" role="group" aria-label="Dataset modality">
-                    <button className={modality === "text" ? "active" : ""} onClick={() => { setModality("text"); setDataset(null); }}><FileText size={16} /> Text</button>
-                    <button className={modality === "image" ? "active" : ""} onClick={() => { setModality("image"); setDataset(null); }}><ImageIcon size={16} /> Image + question</button>
+                    <button className={modality === "text" ? "active" : ""} onClick={() => chooseModality("text")}><FileText size={16} /> Text</button>
+                    <button className={modality === "image" ? "active" : ""} onClick={() => chooseModality("image")}><ImageIcon size={16} /> Image questions</button>
+                    <button className={editing ? "active" : ""} onClick={() => chooseModality("image_edit")}><Sparkles size={16} /> Image editing</button>
                   </div>
+                  {editing ? <EditPackFields form={editForm} packs={packs} onChange={changeEditForm} onRefresh={() => void refreshPacks()} /> : <>
                   {modality === "image" && (
                     <label className="dropzone compact-drop">
                       <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(event) => setImageFiles(Array.from(event.target.files ?? []))} />
@@ -452,12 +578,21 @@ function App() {
                   </button>
                   {dataset && <div className="dataset-ready"><CheckCircle2 size={17} /><span><strong>{dataset.name}</strong><small>{dataset.item_count} {dataset.modality} items ready</small></span><button onClick={() => setDataset(null)} aria-label="Remove imported dataset"><X size={16} /></button></div>}
                   {dataset?.items?.length ? <div className="dataset-preview"><strong>Sample preview</strong>{dataset.items.slice(0, 3).map((item) => <div className="preview-item" key={item.item_id}>{item.image_asset_id && <img src={`/app/assets/${item.image_asset_id}`} alt="" />}<span><b>{item.item_id}</b><small>{item.question}</small></span></div>)}</div> : null}
+                  </>}
                 </section>
               </div>
 
               <section className="panel run-config">
-                <PanelTitle index="03" title="Configure your evaluation" subtitle="Each iteration sends one item to your selected model." icon={<Play size={18} />} />
-                <div className="run-options">
+                <PanelTitle index="03" title="Configure your evaluation" subtitle={editing ? "Every picture the model makes is checked by code and by the judge." : "Each iteration sends one item to your selected model."} icon={<Play size={18} />} />
+                {editing ? (
+                  <div className="edit-start">
+                    <p>{editForm.pack ? `Up to ${estimatedPictures(editForm, packs)} pictures and about as many judge calls. Your providers may charge for them.` : "Choose a pack to enable the test."}</p>
+                    <button className="button button-primary start-button" onClick={() => void startEditRun()} disabled={busy || !editForm.pack || connection !== "connected" || running}>
+                      {busy || running ? <LoaderCircle className="spin" size={17} /> : <Play size={17} fill="currentColor" />}
+                      {running ? "Run in progress" : "Start image test"} <ArrowRight size={16} />
+                    </button>
+                  </div>
+                ) : <div className="run-options">
                   <label className="field option-field"><span>Answer matching</span><select value={answerMode} onChange={(event) => setAnswerMode(event.target.value as "numeric" | "exact")}><option value="exact">Normalized text match</option><option value="numeric">Numeric answer</option></select><small>Choose how responses are scored</small></label>
                   <label className="field option-field"><span>Iterations per item</span><input type="number" min="1" max="20" value={runsPerItem} onChange={(event) => setRunsPerItem(Math.min(20, Math.max(1, Number(event.target.value))))} /><small>Repeated requests for response consistency</small></label>
                   <label className="field option-field"><span>Temperature</span><input type="number" min="0" max="2" step="0.1" value={temperature} onChange={(event) => setTemperature(Math.min(2, Math.max(0, Number(event.target.value))))} /><small>Sampling setting sent to the endpoint</small></label>
@@ -470,8 +605,8 @@ function App() {
                     {busy || running ? <LoaderCircle className="spin" size={17} /> : <Play size={17} fill="currentColor" />}
                     {running ? "Run in progress" : "Start evaluation"} <ArrowRight size={16} />
                   </button>
-                </div>
-                {!dataset && <div className="run-helper">Import a dataset to enable evaluation. You can still test your endpoint first.</div>}
+                </div>}
+                {!editing && !dataset && <div className="run-helper">Import a dataset to enable evaluation. You can still test your endpoint first.</div>}
               </section>
 
               {run && <RunDetails run={run} events={events} records={records} stages={runEvents} />}
@@ -498,32 +633,38 @@ function EmptyState({ title, body }: { title: string; body: string }) {
 }
 
 function RunDetails({ run, events, records, stages }: { run: Run; events: RunEvent[]; records: RecordItem[]; stages: Map<string, "running" | "completed" | "failed"> }) {
+  const editing = run.modality === "image_edit";
+  const order = editing ? ["prepare", "inference", "scoring"] : stageOrder;
+  const labels = editing ? editStageLabels : stageLabels;
+  const altered = run.summary?.altered_accuracy !== null && run.summary?.altered_accuracy !== undefined;
   const latest = events.at(-1);
   const statusText = run.status === "completed" ? "Evaluation complete" : run.status === "failed" ? "Evaluation failed" : run.status === "pending" ? "Waiting to start" : "Evaluation in progress";
   return (
     <section className="panel live-panel" aria-live="polite">
       <div className="live-heading">
-        <div><div className="eyebrow">RUN MONITOR</div><h2>{statusText}</h2><p>{run.model} · {run.modality} · {run.completed_records} of {run.total_records} iterations</p></div>
+        <div><div className="eyebrow">RUN MONITOR</div><h2>{statusText}</h2><p>{run.model} · {modalityLabels[run.modality]} · {run.completed_records} of {run.total_records} {!editing ? "iterations" : run.current_stage === "inference" ? "pictures made" : "pictures checked"}</p></div>
         <span className={`run-badge ${run.status}`}><span />{run.status}</span>
       </div>
       <div className="progress-track"><span style={{ width: `${Math.round(run.progress * 100)}%` }} /></div>
-      <div className="progress-caption"><span>{run.current_stage ? `Current stage · ${run.current_stage}` : latest?.type === "run.completed" ? "All stages complete" : "Preparing run"}</span><strong>{Math.round(run.progress * 100)}%</strong></div>
-      <div className="timeline">
-        {stageOrder.map((stage, index) => {
+      <div className="progress-caption"><span>{run.current_stage ? `Current stage · ${labels[run.current_stage] ?? run.current_stage}` : latest?.type === "run.completed" ? "All stages complete" : "Preparing run"}</span><strong>{Math.round(run.progress * 100)}%</strong></div>
+      <div className={`timeline ${editing ? "three" : ""}`}>
+        {order.map((stage, index) => {
           const state = stages.get(stage) ?? (run.status === "failed" && run.current_stage === stage ? "failed" : undefined);
           return <div className={`timeline-step ${state ?? ""}`} key={stage}>
             <span className="timeline-icon">{state === "completed" ? <Check size={14} /> : state === "running" ? <LoaderCircle className="spin" size={14} /> : state === "failed" ? <X size={14} /> : <Circle size={8} fill="currentColor" />}</span>
-            <div><strong>{stageLabels[stage]}</strong><small>{state === "completed" ? "Complete" : state === "running" ? "In progress" : state === "failed" ? "Failed" : "Waiting"}</small></div>
-            {index < stageOrder.length - 1 && <span className="timeline-connector" />}
+            <div><strong>{labels[stage]}</strong><small>{state === "completed" ? "Complete" : state === "running" ? "In progress" : state === "failed" ? "Failed" : "Waiting"}</small></div>
+            {index < order.length - 1 && <span className="timeline-connector" />}
           </div>;
         })}
       </div>
       {run.error && <div className="alert alert-error run-error"><TriangleAlert size={17} /><span>{run.error}</span></div>}
-      {run.summary && <div className="summary-strip">
-        <div><small>ACCURACY</small><strong>{run.summary.accuracy === null ? "—" : `${Math.round(run.summary.accuracy * 100)}%`}</strong></div>
+      {editing ? <EditRunDetails run={run} events={events} records={records as unknown as EditRecord[]} /> : <>
+      {run.summary && <div className={`summary-strip ${altered ? "five" : ""}`}>
+        <div><small>{altered ? "ORIGINAL ACCURACY" : "ACCURACY"}</small><strong>{percent(altered ? run.summary.original_accuracy : run.summary.accuracy)}</strong></div>
+        {altered && <div><small>ALTERED ACCURACY</small><strong>{percent(run.summary.altered_accuracy)}</strong></div>}
         <div><small>CORRECT</small><strong>{run.summary.correct}</strong></div>
         <div><small>INCORRECT</small><strong>{run.summary.incorrect}</strong></div>
-        <div><small>{run.summary.unreadable ? "UNREADABLE" : "ITERATIONS"}</small><strong>{run.summary.unreadable ?? run.summary.records}</strong></div>
+        <div><small>{run.summary.unreadable ? "UNREADABLE" : "ITERATIONS"}</small><strong>{run.summary.unreadable || run.summary.records}</strong></div>
       </div>}
       {run.status === "completed" && run.summary?.twists?.length ? <a className="report-link" href={`/app/runs/${run.id}/report?kind=html`} target="_blank" rel="noreferrer"><ArrowRight size={14} /> Open full robustness report</a> : null}
       <div className="records-heading"><div><h3>Item-by-item results</h3><p>Inspect the exact input, model response, and score for every iteration.</p></div><span>{records.length} results</span></div>
@@ -545,9 +686,18 @@ function RunDetails({ run, events, records, stages }: { run: Run; events: RunEve
           </article>)}
         </div>
       )}
+      </>}
     </section>
   );
 }
+
+const modalityLabels: Record<Modality, string> = { text: "text", image: "image questions", image_edit: "image editing" };
+
+const editStageLabels: Record<string, string> = {
+  prepare: "Prepare photos",
+  inference: "Make pictures",
+  scoring: "Check pictures",
+};
 
 const stageLabels: Record<string, string> = {
   prepare: "Prepare inputs",

@@ -50,12 +50,24 @@ can be PNG, JPEG, or WebP, up to 10 MB and 40 megapixels each.
 {"item_id":"picture-1","question":"What color is the car?","answer":"red","image":"car.png"}
 ```
 
-The UI offers exact-text or numeric answer scoring. Text variation runs use
+The UI offers exact-text or numeric answer scoring, and preselects numeric for
+a text dataset whose answers are all numbers. Text variation runs use
 the existing full Twist Test pipeline and produce the normal JSONL artifacts,
 manifest, and robustness report. Image runs support question answering or
 classification with text answer keys. Selecting grayscale or low-resolution
-evaluates both the original and transformed image for each item, so their
-per-item outputs can be compared.
+evaluates both the original and transformed image for each item, and shows the
+accuracy of each separately. An image answer given as a sentence counts only if
+it contains the expected answer as a whole word and none of the dataset's other
+answers. This rule does not understand negation: "not green" counts as "green".
+
+### Image editing
+
+"Image editing" runs `twisttest.image.run_all` (see `docs/IMAGE_RUNNING.md`)
+from the browser. Install `requirements-image.txt` in the same environment.
+The pack list shows `runs/image/sample-pack` and every folder with an
+`items.jsonl` under `data/image/`. The connection check reads model
+information only and never makes a picture. Both keys go to the test process
+through its environment.
 
 ### Run updates and storage
 

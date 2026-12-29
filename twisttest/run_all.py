@@ -31,6 +31,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT = ROOT / "twisttest" / "prompts" / "gsm8k_v2.txt"  # default; v1 via --prompt
+# The prompt for each --answer-mode when --prompt is not given.
+PROMPTS = {"numeric": PROMPT, "exact": ROOT / "twisttest" / "prompts" / "short_answer_v1.txt"}
 CHECKER = ROOT / "tools" / "check_files.py"
 # The run id rule of Module 4 (twisttest/report/api.py): these characters, not starting with ".".
 RUN_ID = re.compile(r"[A-Za-z0-9._-]+")
@@ -180,13 +182,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--validator-model", help="validator model name; must differ from --model")
     parser.add_argument("--skip-model-checks-for-safe", action="store_true",
                         help='passed to validate: family "safe" variants get the rule checks only')
-    parser.add_argument("--prompt", type=Path, default=PROMPT,
+    parser.add_argument("--prompt", type=Path,
                         help="prompt template for the model under test "
-                             "(default: twisttest/prompts/gsm8k_v2.txt; v1 is gsm8k_v1.txt)")
+                             "(default: twisttest/prompts/gsm8k_v2.txt, or short_answer_v1.txt with "
+                             "--answer-mode exact; v1 is gsm8k_v1.txt)")
     parser.add_argument("--run-id", help="folder name under --out-root (default: generated)")
     parser.add_argument("--out-root", type=Path, default=Path("runs"))
     args = parser.parse_args(argv)
-    args.prompt = args.prompt.resolve()
+    args.prompt = (args.prompt or PROMPTS[args.answer_mode]).resolve()
     if not args.prompt.is_file():
         parser.error(f"--prompt: no such file: {args.prompt}")
 

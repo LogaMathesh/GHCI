@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "runs" / "records.jsonl"
 DEFAULT_CACHE = ROOT / "runs" / "cache"
 DEFAULT_PROMPT = ROOT / "twisttest" / "prompts" / "gsm8k_v2.txt"
+# The prompt for each --answer-mode when --prompt is not given.
+PROMPTS = {"numeric": DEFAULT_PROMPT, "exact": ROOT / "twisttest" / "prompts" / "short_answer_v1.txt"}
 
 ITEM_FIELDS = ("item_id", "question", "answer")
 VARIANT_FIELDS = ("variant_id", "item_id", "question", "answer", "validator_status")
@@ -240,8 +242,9 @@ def main(argv: list[str] | None = None, ask_fn=None) -> int:
     )
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE)
-    parser.add_argument("--prompt", type=Path, default=DEFAULT_PROMPT)
+    parser.add_argument("--prompt", type=Path, help="default: gsm8k_v2.txt, or short_answer_v1.txt for exact")
     args = parser.parse_args(argv)
+    args.prompt = args.prompt or PROMPTS[args.answer_mode]
     if args.runs < 1:
         parser.error("--runs must be at least 1")
     ask_fn = ask if ask_fn is None else ask_fn

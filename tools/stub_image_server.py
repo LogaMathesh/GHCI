@@ -29,6 +29,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 DEFAULT_PORT = 8090
+MODELS = ("stub-echo", "stub-good", "stub-sloppy", "stub-judge")
 DAMAGES = ("recolour", "stretch", "smear", "none", "none", "none")
 
 
@@ -118,6 +119,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def do_GET(self) -> None:  # noqa: N802
+        """The model lists that a connection check reads. No picture is made."""
+        if self.path == "/v1/models":
+            self._send(200, {"object": "list", "data": [{"id": name, "object": "model"} for name in MODELS]})
+        elif self.path.startswith("/v1beta/models/") and self.path.rsplit("/", 1)[1] in MODELS:
+            self._send(200, {"name": self.path.removeprefix("/v1beta/")})
+        else:
+            self._send(404, {"error": {"message": f"unknown path {self.path}"}})
 
     def do_POST(self) -> None:  # noqa: N802 (http.server naming)
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
